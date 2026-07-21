@@ -1,0 +1,39 @@
+{
+  "name": "eccs-client-experience-os",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "diagnostics": "node scripts/diagnostics.mjs",
+    "check": "npm run diagnostics && npm test && npm run build"
+  },
+  "dependencies": {
+    "@supabase/ssr": "^0.12.3",
+    "@supabase/supabase-js": "^2.110.7",
+    "lucide-react": "^0.468.0",
+    "next": "^15.5.20",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "resend": "^6.17.2",
+    "stripe": "^22.3.2",
+    "svix": "^1.98.0",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.5.10",
+    "prettier": "^3.9.5",
+    "tailwindcss": "^3.4.17",
+    "vitest": "^4.1.10"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "overrides": {
+    "postcss": "^8.5.10"
+  }
+}
