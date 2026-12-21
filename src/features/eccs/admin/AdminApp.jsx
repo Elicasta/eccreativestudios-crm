@@ -42,20 +42,38 @@ import {
 import { C } from "../lib/brand";
 import {
   BOOKING_STEPS,
+  FORCE_STAGE_ORDER,
+  canDeleteContract,
+  canDeleteInvoice,
+  canDeleteQuote,
+  contractDeleteBlockReason,
   formatCurrency,
   getClientBundle,
+  invoiceDeleteBlockReason,
   PIPELINE_LABELS,
   PIPELINE_STAGES,
+  quoteDeleteBlockReason,
 } from "../lib/crm";
 import {
   Avatar,
   Card,
+  ConfirmDialog,
+  DestructiveMenu,
   EmptyState,
   Pill,
   SectionLabel,
+  StatusBadge,
   StatusLight,
 } from "../components/ui";
 import { LinkPreviewCard } from "../components/LinkPreviewCard";
+import { calendarRangeLabel, calendarWindow, studioDate } from "../lib/dates";
+import { inquiryFilterCounts, inquiryMatchesFilter } from "../lib/inquiries";
+import { formatStatus } from "../lib/status";
+import { studioIdentity } from "../lib/studio";
+import {
+  CONTRACT_TEMPLATE_NAMES,
+  WEDDING_CONTRACT_MODULES,
+} from "../lib/templates";
 
 const NAV = [
   {
@@ -112,19 +130,25 @@ const NAV = [
 const FLAT_NAV = NAV.flatMap((group) => group.items);
 
 const BOTTOM_NAV = [
-  { key: "dashboard", label: "Home", icon: FolderKanban },
-  { key: "clients", label: "Clients", icon: Users },
-  { key: "inquiries", label: "Inquiries", icon: Inbox },
-  { key: "activity", label: "Alerts", icon: Bell },
+  { key: "dashboard", label: "Dashboard", icon: FolderKanban },
+  { key: "pipeline", label: "Pipeline", icon: Sparkles },
+  { key: "calendar", label: "Calendar", icon: CalendarDays },
+  { key: "clientMessages", label: "Messages", icon: MessageCircle },
   { key: "__more", label: "More", icon: Menu },
 ];
 
-export default function AdminApp({ state, selectedBundle, actions, setApp }) {
-  const [page, setPage] = useState("dashboard");
+export default function AdminApp({
+  state,
+  selectedBundle,
+  actions,
+  setApp,
+  page = "dashboard",
+  onPageChange,
+  onHistoryBack,
+}) {
   const [query, setQuery] = useState("");
   const [drawer, setDrawer] = useState(false);
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
-  const [backStack, setBackStack] = useState([]);
 
   const filteredClients = useMemo(() => {
     const lower = query.trim().toLowerCase();
@@ -141,22 +165,19 @@ export default function AdminApp({ state, selectedBundle, actions, setApp }) {
       setDrawer(false);
       return;
     }
-    setBackStack((stack) => [...stack.slice(-24), page]);
-    setPage(nextPage);
+    onPageChange?.(nextPage);
     setDrawer(false);
   };
 
   const goBack = () => {
-    setBackStack((stack) => {
-      const previous = stack[stack.length - 1];
-      if (!previous) return stack;
-      setPage(previous);
-      return stack.slice(0, -1);
-    });
+    if (onHistoryBack) onHistoryBack();
     setDrawer(false);
   };
 
   const currentNavItem = FLAT_NAV.find((item) => item.key === page);
+  const unreadMessages = (state.messages || []).filter(
+    (message) => message.from === "client" && !message.readAt,
+  ).length;
 
   return (
     <div className="ecc-app-shell flex">
@@ -199,7 +220,7 @@ export default function AdminApp({ state, selectedBundle, actions, setApp }) {
           page={page}
           setPage={go}
           onBack={goBack}
-          canGoBack={backStack.length > 0}
+          canGoBack={page !== "dashboard"}
           onQuickCreate={() => setQuickCreateOpen(true)}
         />
         <div
@@ -371,15 +392,27 @@ export default function AdminApp({ state, selectedBundle, actions, setApp }) {
         {BOTTOM_NAV.map((item) => {
           const Icon = item.icon;
           const active = item.key === "__more" ? drawer : page === item.key;
+          const badge =
+            item.key === "clientMessages" && unreadMessages > 0
+              ? unreadMessages
+              : 0;
           return (
             <button
               key={item.key}
               onClick={() =>
                 item.key === "__more" ? setDrawer(true) : go(item.key)
               }
-              className="flex flex-col items-center gap-0.5 px-2"
+              className="relative flex flex-col items-center gap-0.5 px-2 py-1 min-w-[64px]"
             >
               <Icon size={18} color={active ? "#fff" : C.taupe} />
+              {badge > 0 && (
+                <span
+                  className="absolute top-0 right-2 min-w-4 h-4 px-1 rounded-full text-[9px] font-medium grid place-items-center"
+                  style={{ background: C.cream, color: C.ink }}
+                >
+                  {badge}
+                </span>
+              )}
               <span
                 className="text-[10px]"
                 style={{ color: active ? "#fff" : C.taupe }}
@@ -564,7 +597,7 @@ function Topbar({
         key: `inquiry-${inquiry.id}`,
         type: "Inquiry",
         title: inquiry.name,
-        subtitle: `${inquiry.sessionType} · ${inquiry.status === "approved" ? "in progress" : inquiry.status}`,
+        subtitle: `${inquiry.sessionType} · ${formatStatus(inquiry.status)}`,
         onClick: () => {
           if (inquiry.clientId) actions.selectClient(inquiry.clientId);
           setPage("inquiries");
@@ -589,7 +622,7 @@ function Topbar({
         key: `session-${session.id}`,
         type: "Session",
         title: session.sessionType,
-        subtitle: `${session.sessionDate || "No date"} · ${session.status}`,
+        subtitle: `${session.sessionDate || "No date"} · ${formatStatus(session.status)}`,
         onClick: () => {
           actions.selectClient(session.clientId);
           setPage("sessions");
@@ -879,7 +912,7 @@ function QuickCreateModal({
     keyword: "",
     reply: "",
     price: "",
-    date: "Jul 24, 2026",
+    date: studioDate(10),
     time: "10:00 AM",
     templateType: "contracts",
   });
@@ -1289,59 +1322,69 @@ function DashboardPage({
     }))
     .slice(0, 4);
 
-  const heroUrl = state.studioSettings?.heroImageUrl;
+  const studio = studioIdentity(state.studioSettings);
+  const heroUrl = studio.heroImageUrl;
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-[1.18fr_0.82fr] gap-5">
       <div className="space-y-5">
-        <Card
-          className="overflow-hidden"
-          style={{ borderColor: "transparent" }}
-        >
-          <div
-            className={`grid grid-cols-1 ${heroUrl ? "sm:grid-cols-[1.2fr_1fr]" : ""}`}
-            style={{
-              background: `linear-gradient(135deg, ${C.charcoal}, ${C.ink})`,
-            }}
-          >
-            <div className="p-8 sm:p-10">
+        <Card className="overflow-hidden">
+          <div className="grid grid-cols-1 sm:grid-cols-[1.15fr_0.85fr] min-h-[240px]">
+            <div className="p-8 sm:p-10" style={{ background: C.cream }}>
               <p
                 className="text-[10px] uppercase tracking-[0.35em] mb-3"
                 style={{ color: C.taupe }}
               >
-                {selectedBundle.client
-                  ? "Selected Client"
-                  : "EC Creative Studios"}
+                {studio.businessName}
               </p>
-              <p className="ecc-display text-4xl text-white max-w-xl leading-tight">
-                {selectedBundle.client
-                  ? selectedBundle.client.name
-                  : state.studioSettings?.heroHeadline ||
-                    "Admin first. Booking rules before everything else."}
+              <p
+                className="ecc-display text-4xl max-w-xl leading-tight"
+                style={{ color: C.ink }}
+              >
+                {studio.heroHeadline || "The studio, ready for the next session."}
               </p>
-              <p className="text-sm mt-4 max-w-lg" style={{ color: C.cream }}>
-                {selectedBundle.client
-                  ? `${selectedBundle.client.sessionType} · ${PIPELINE_LABELS[selectedBundle.stage]} · next: ${nextActionText(selectedBundle)}`
-                  : "This dashboard now makes the quote, contract, payment, project, portal, and calendar handoff explicit."}
+              <p className="text-sm mt-4 max-w-lg" style={{ color: C.charcoal }}>
+                {studio.place}. Quote, contract, deposit, project, and portal
+                stay on one timeline.
               </p>
-              {!heroUrl && (
-                <button
-                  onClick={() => setPage("branding")}
-                  className="text-xs underline mt-4 inline-block"
-                  style={{ color: C.taupe }}
-                >
-                  Add a studio photo in Branding →
-                </button>
+              <button
+                onClick={() => setPage("branding")}
+                className="text-xs underline mt-4 inline-block"
+                style={{ color: C.forest }}
+              >
+                {heroUrl ? "Edit studio branding" : "Add a studio photograph"}
+              </button>
+            </div>
+            <div
+              className="relative min-h-[220px]"
+              style={{
+                background: `linear-gradient(160deg, ${C.forest} 0%, ${C.charcoal} 70%)`,
+              }}
+            >
+              {heroUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={heroUrl}
+                  alt={`${studio.businessName} studio`}
+                  className="absolute inset-0 w-full h-full object-cover"
+                />
+              ) : (
+                <div className="h-full min-h-[220px] flex flex-col justify-between p-8 text-white">
+                  <p
+                    className="text-[10px] uppercase tracking-[0.35em]"
+                    style={{ color: C.taupe }}
+                  >
+                    Studio
+                  </p>
+                  <div>
+                    <p className="ecc-display text-6xl leading-none">EC</p>
+                    <p className="text-sm mt-3" style={{ color: C.cream }}>
+                      {studio.place}
+                    </p>
+                  </div>
+                </div>
               )}
             </div>
-            {heroUrl && (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
-                src={heroUrl}
-                alt="Studio"
-                className="w-full h-full object-cover min-h-[220px]"
-              />
-            )}
           </div>
         </Card>
 
@@ -1913,62 +1956,124 @@ function RevenueCard({ state, setPage }) {
 }
 
 function PipelinePage({ state, actions, setPage }) {
-  return (
-    <div className="space-y-3">
-      <Card className="p-4 flex items-center justify-between">
-        <p className="text-sm" style={{ color: C.charcoal }}>
-          Click any card to focus that client everywhere in admin — Quotes,
-          Contracts, Invoices, Portal Editor all follow.
-        </p>
-        <button
-          onClick={() => setPage("clients")}
-          className="text-xs underline shrink-0 ml-3"
-          style={{ color: C.forest }}
+  const [openEmpty, setOpenEmpty] = useState({});
+  const [dragOver, setDragOver] = useState("");
+  const [notice, setNotice] = useState("");
+  const board = PIPELINE_STAGES.filter(
+    (stage) => stage.key !== "archived" && stage.key !== "lost",
+  );
+
+  const moveClient = (clientId, stageKey) => {
+    if (!clientId || !stageKey) return;
+    const current = getClientBundle(state, clientId).stage;
+    if (current === stageKey) return;
+    if (stageKey === "lost") {
+      actions.markLost(clientId);
+      setNotice("");
+      return;
+    }
+    if (stageKey === "archived") {
+      actions.markArchived(clientId);
+      setNotice("");
+      return;
+    }
+    const from = FORCE_STAGE_ORDER.indexOf(current);
+    const to = FORCE_STAGE_ORDER.indexOf(stageKey);
+    if (to === -1 || (from !== -1 && to <= from)) {
+      setNotice(
+        "Cards move forward through the booking. Use Manual Override to revisit an earlier stage.",
+      );
+      return;
+    }
+    actions.forceStage(clientId, stageKey);
+    setNotice("");
+  };
+
+  const renderColumn = (stage, { compactEmpty = true } = {}) => {
+    const items = state.clients.filter(
+      (client) => getClientBundle(state, client.id).stage === stage.key,
+    );
+    const expanded = items.length > 0 || openEmpty[stage.key];
+    return (
+      <div
+        key={stage.key}
+        onDragOver={(event) => {
+          event.preventDefault();
+          setDragOver(stage.key);
+          if (!items.length) {
+            setOpenEmpty((current) => ({ ...current, [stage.key]: true }));
+          }
+        }}
+        onDragLeave={() =>
+          setDragOver((current) => (current === stage.key ? "" : current))
+        }
+        onDrop={(event) => {
+          event.preventDefault();
+          const clientId = event.dataTransfer.getData("text/client-id");
+          setDragOver("");
+          moveClient(clientId, stage.key);
+        }}
+        className={expanded ? "min-w-[240px] flex-1" : "min-w-[148px]"}
+      >
+        <Card
+          className="p-4 h-full"
+          style={{
+            borderColor: dragOver === stage.key ? C.forest : C.line,
+            background: dragOver === stage.key ? "#f4f7f4" : "#fff",
+          }}
         >
-          View as list
-        </button>
-      </Card>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
-        {PIPELINE_STAGES.slice(0, 10).map((stage) => {
-          const items = state.clients.filter(
-            (client) => getClientBundle(state, client.id).stage === stage.key,
-          );
-          return (
-            <Card key={stage.key} className="p-4">
-              <p
-                className="text-[10px] uppercase tracking-[0.25em]"
-                style={{ color: C.taupe }}
-              >
-                {stage.label}
-              </p>
-              <p
-                className="ecc-display text-3xl mt-2 mb-4"
-                style={{ color: C.ink }}
-              >
-                {items.length}
-              </p>
-              <div className="space-y-2">
-                {items.length === 0 && (
-                  <p className="text-xs" style={{ color: C.charcoal }}>
-                    No records here.
-                  </p>
-                )}
-                {items.map((client) => {
-                  const bundle = getClientBundle(state, client.id);
-                  const value = bundle.primaryQuote?.total || 0;
-                  const active = client.id === state.selectedClientId;
-                  return (
+          <button
+            type="button"
+            onClick={() =>
+              items.length === 0 &&
+              setOpenEmpty((current) => ({
+                ...current,
+                [stage.key]: !current[stage.key],
+              }))
+            }
+            className="w-full text-left"
+          >
+            <p
+              className="text-[10px] uppercase tracking-[0.25em]"
+              style={{ color: C.taupe }}
+            >
+              {stage.label}
+            </p>
+            <p className="ecc-display text-3xl mt-1" style={{ color: C.ink }}>
+              {items.length}
+            </p>
+          </button>
+          {compactEmpty && items.length === 0 && !openEmpty[stage.key] ? (
+            <p className="text-xs mt-2" style={{ color: C.taupe }}>
+              Empty. Drop a card here or expand.
+            </p>
+          ) : (
+            <div className="space-y-2 mt-3">
+              {items.map((client) => {
+                const bundle = getClientBundle(state, client.id);
+                const value = bundle.primaryQuote?.total || 0;
+                const active = client.id === state.selectedClientId;
+                return (
+                  <div
+                    key={client.id}
+                    draggable
+                    onDragStart={(event) => {
+                      event.dataTransfer.setData("text/client-id", client.id);
+                      event.dataTransfer.effectAllowed = "move";
+                    }}
+                    className="w-full flex items-center gap-2.5 p-3 rounded-xl text-left cursor-grab"
+                    style={{
+                      background: active ? C.cream : C.bg,
+                      border: `1px solid ${active ? C.taupe : "transparent"}`,
+                    }}
+                  >
                     <button
-                      key={client.id}
+                      type="button"
                       onClick={() => {
                         actions.selectClient(client.id);
                         setPage("clients");
                       }}
-                      className="w-full flex items-center gap-2.5 p-3 rounded-xl text-left transition"
-                      style={{
-                        background: active ? C.cream : C.bg,
-                        border: `1px solid ${active ? C.taupe : "transparent"}`,
-                      }}
+                      className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
                     >
                       <Avatar name={client.name} size={28} />
                       <div className="min-w-0 flex-1">
@@ -1988,12 +2093,44 @@ function PipelinePage({ state, actions, setPage }) {
                       </div>
                       <ChevronRight size={14} color={C.taupe} />
                     </button>
-                  );
-                })}
-              </div>
-            </Card>
-          );
-        })}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+      </div>
+    );
+  };
+
+  return (
+    <div className="space-y-3">
+      <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm max-w-3xl" style={{ color: C.charcoal }}>
+          Drag a card forward to move it through quote, contract, deposit,
+          session, completion, and gallery delivery. The same booking gates
+          still apply. Empty columns stay compact.
+        </p>
+        <button
+          onClick={() => setPage("clients")}
+          className="text-xs underline shrink-0"
+          style={{ color: C.forest }}
+        >
+          View as list
+        </button>
+      </Card>
+      {notice && (
+        <p className="text-xs px-1" style={{ color: C.charcoal }}>
+          {notice}
+        </p>
+      )}
+      <div className="flex gap-3 overflow-x-auto pb-2 ecc-scrollbar">
+        {board.map((stage) => renderColumn(stage))}
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {PIPELINE_STAGES.filter((stage) =>
+          ["archived", "lost"].includes(stage.key),
+        ).map((stage) => renderColumn(stage, { compactEmpty: true }))}
       </div>
     </div>
   );
@@ -2015,45 +2152,18 @@ function InquiriesPage({ state, actions, setPage }) {
     (entry) => entry.id === openInquiryId,
   );
 
+  const counts = inquiryFilterCounts(state.inquiries);
   const stats = [
-    { key: "all", label: "All", count: state.inquiries.length },
-    {
-      key: "new",
-      label: "New",
-      count: state.inquiries.filter((e) => e.status === "new").length,
-    },
-    {
-      key: "approved",
-      label: "In Progress",
-      count: state.inquiries.filter((e) => e.status === "approved").length,
-    },
-    {
-      key: "followup",
-      label: "Follow-Up",
-      count: state.inquiries.filter((e) =>
-        ["sent", "approved"].includes(e.status),
-      ).length,
-    },
-    {
-      key: "converted",
-      label: "Converted",
-      count: state.inquiries.filter((e) => e.status === "converted").length,
-    },
-    {
-      key: "lost",
-      label: "Lost",
-      count: state.inquiries.filter((e) => e.status === "lost").length,
-    },
+    { key: "all", label: "All", count: counts.all },
+    { key: "new", label: "New", count: counts.new },
+    { key: "approved", label: "In Progress", count: counts.approved },
+    { key: "followup", label: "Follow-Up", count: counts.followup },
+    { key: "converted", label: "Converted", count: counts.converted },
+    { key: "lost", label: "Lost", count: counts.lost },
   ];
 
   const filtered = state.inquiries
-    .filter(
-      (entry) =>
-        statusFilter === "all" ||
-        (statusFilter === "followup"
-          ? ["sent", "approved"].includes(entry.status)
-          : entry.status === statusFilter),
-    )
+    .filter((entry) => inquiryMatchesFilter(entry, statusFilter))
     .filter((entry) => typeFilter === "all" || entry.sessionType === typeFilter)
     .filter((entry) => {
       const needle = query.trim().toLowerCase();
@@ -2086,7 +2196,12 @@ function InquiriesPage({ state, actions, setPage }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+      <p className="text-xs" style={{ color: C.charcoal }}>
+        All is the whole inbox. New, In Progress, Follow-up, Converted, and
+        Lost are separate slices, so Follow-up does not include leads already
+        in progress.
+      </p>
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
         {stats.map((stat) => (
           <button
             key={stat.key}
@@ -2216,9 +2331,7 @@ function InquiriesPage({ state, actions, setPage }) {
                           : "info"
                     }
                   >
-                    {inquiry.status === "approved"
-                      ? "in progress"
-                      : inquiry.status}
+                    {formatStatus(inquiry.status)}
                   </Pill>
                   <Pill tone={hasClient ? "done" : "warn"}>
                     {hasClient ? "Returning Client" : "First-time Client"}
@@ -2765,7 +2878,7 @@ function ClientDetailPanel({ selectedBundle, setPage }) {
             items={selectedBundle.quotes.map((quote) => ({
               id: quote.id,
               title: quote.number,
-              meta: `${formatCurrency(quote.total)} · ${quote.status}`,
+              meta: `${formatCurrency(quote.total)} · ${formatStatus(quote.status)}`,
               page: "quotes",
             }))}
             setPage={setPage}
@@ -2778,7 +2891,7 @@ function ClientDetailPanel({ selectedBundle, setPage }) {
             items={selectedBundle.contracts.map((contract) => ({
               id: contract.id,
               title: contract.number,
-              meta: `${contract.templateName} · ${contract.status}`,
+              meta: `${contract.templateName} · ${formatStatus(contract.status)}`,
               page: "contracts",
             }))}
             setPage={setPage}
@@ -2791,7 +2904,7 @@ function ClientDetailPanel({ selectedBundle, setPage }) {
             items={selectedBundle.invoices.map((invoice) => ({
               id: invoice.id,
               title: invoice.number,
-              meta: `${invoice.kind} · ${formatCurrency(invoice.balanceDue)} due · ${invoice.status}`,
+              meta: `${formatStatus(invoice.kind)} · ${formatCurrency(invoice.balanceDue)} due · ${formatStatus(invoice.status)}`,
               page: "invoices",
             }))}
             setPage={setPage}
@@ -3571,7 +3684,7 @@ function QuotesDashboard({ state, actions }) {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <Pill tone={statusTone(entry.status)}>{entry.status}</Pill>
+              <StatusBadge status={entry.status} />
               <ChevronRight size={14} color={C.taupe} />
             </div>
           </button>
@@ -3670,7 +3783,7 @@ function QuotesPage({ state, selectedBundle, actions, setPage }) {
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <Pill tone={statusTone(quote.status)}>{quote.status}</Pill>
+              <StatusBadge status={quote.status} />
               {quoteLocked && <Pill tone="warn">locked</Pill>}
               {quoteLocked &&
                 quote.status !== "accepted" &&
@@ -3692,16 +3805,14 @@ function QuotesPage({ state, selectedBundle, actions, setPage }) {
               >
                 <Eye size={13} /> {quoteLocked ? "View sent quote" : "Preview"}
               </button>
-              <button
-                onClick={() =>
-                  window.confirm(`Delete ${quote.number}?`) &&
-                  actions.deleteQuote(quote.id)
-                }
-                className="px-3 py-2 rounded-full text-xs font-medium flex items-center gap-1.5"
-                style={{ border: `1px solid ${C.line}`, color: C.red }}
-              >
-                <Trash2 size={13} /> Delete
-              </button>
+              <DestructiveMenu
+                label={`Delete ${quote.number}`}
+                title={`Delete ${quote.number}?`}
+                body="This removes the quote from the client record. Accepted quotes stay so the contract and invoice trail remains intact."
+                disabled={!canDeleteQuote(quote)}
+                disabledReason={quoteDeleteBlockReason(quote)}
+                onConfirm={() => actions.deleteQuote(quote.id)}
+              />
             </div>
           </div>
           <p className="ecc-display text-2xl mt-4" style={{ color: C.ink }}>
@@ -5195,7 +5306,7 @@ function ContractsDashboard({ state, actions }) {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <Pill tone={statusTone(entry.status)}>{entry.status}</Pill>
+              <StatusBadge status={entry.status} />
               <ChevronRight size={14} color={C.taupe} />
             </div>
           </button>
@@ -5271,20 +5382,21 @@ function ContractsPage({ state, selectedBundle, actions, setPage }) {
                   className="mt-2 w-full px-3 py-2 rounded-xl text-sm"
                   style={{ border: `1px solid ${C.line}`, color: C.ink }}
                 >
-                  {[
-                    "Standard Photography Agreement",
-                    "Wedding Agreement",
-                    "Branding Agreement",
-                    "Event Agreement",
-                    "Milestone Package Agreement",
-                  ].map((name) => (
+                  {Array.from(
+                    new Set([
+                      ...(state.contractTemplates || CONTRACT_TEMPLATE_NAMES),
+                      contract.templateName,
+                    ]),
+                  )
+                    .filter(Boolean)
+                    .map((name) => (
                     <option key={name} value={name}>
                       {name}
                     </option>
                   ))}
                 </select>
               </div>
-              <SummaryChip label="Status" value={contract.status} />
+              <SummaryChip label="Status" value={formatStatus(contract.status)} />
               <SummaryChip label="Drafted" value={contract.createdAt} />
               <div className="flex flex-wrap gap-2">
                 <button
@@ -5318,20 +5430,14 @@ function ContractsPage({ state, selectedBundle, actions, setPage }) {
                     <ChevronRight size={12} />
                   </button>
                 )}
-                <button
-                  onClick={() =>
-                    window.confirm(`Delete ${contract.number}?`) &&
-                    actions.deleteContract(contract.id)
-                  }
-                  className="px-3 py-2 rounded-full text-xs font-medium flex items-center gap-1"
-                  style={{
-                    background: "#fff",
-                    color: C.red,
-                    border: `1px solid ${C.line}`,
-                  }}
-                >
-                  <Trash2 size={13} /> Delete
-                </button>
+                <DestructiveMenu
+                  label={`Delete ${contract.number}`}
+                  title={`Delete ${contract.number}?`}
+                  body="Signed contracts stay on the record. Draft and sent contracts can be removed before a signature."
+                  disabled={!canDeleteContract(contract)}
+                  disabledReason={contractDeleteBlockReason(contract)}
+                  onConfirm={() => actions.deleteContract(contract.id)}
+                />
               </div>
             </div>
           )}
@@ -5369,9 +5475,7 @@ function ContractsPage({ state, selectedBundle, actions, setPage }) {
                   Contract No. {contract.number} · Drafted {contract.createdAt}
                 </p>
                 <span className="inline-block mt-3">
-                  <Pill tone={statusTone(contract.status)}>
-                    {contract.status}
-                  </Pill>
+                  <StatusBadge status={contract.status} />
                 </span>
               </div>
 
@@ -5387,10 +5491,10 @@ function ContractsPage({ state, selectedBundle, actions, setPage }) {
                     Photographer
                   </p>
                   <p className="ecc-display text-xl" style={{ color: C.ink }}>
-                    EC Creative Studios
+                    {studioIdentity(state.studioSettings).businessName}
                   </p>
                   <p className="text-xs mt-1" style={{ color: C.charcoal }}>
-                    Dallas–Fort Worth, TX
+                    {studioIdentity(state.studioSettings).place}
                   </p>
                 </div>
                 <div>
@@ -5661,7 +5765,7 @@ function InvoicesDashboard({ state, actions }) {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <Pill tone={statusTone(entry.status)}>{entry.status}</Pill>
+              <StatusBadge status={entry.status} />
               <ChevronRight size={14} color={C.taupe} />
             </div>
           </button>
@@ -5748,9 +5852,9 @@ function InvoicesPage({ state, selectedBundle, actions, setPage }) {
                   {entry.number}
                 </p>
                 <p className="text-xs mt-1" style={{ color: C.charcoal }}>
-                  {entry.kind} • {formatCurrency(entry.total)}
+                  {formatStatus(entry.kind)} • {formatCurrency(entry.total)}
                 </p>
-                <Pill tone={statusTone(entry.status)}>{entry.status}</Pill>
+                <StatusBadge status={entry.status} />
               </button>
             ))}
           </div>
@@ -5778,7 +5882,7 @@ function InvoicesPage({ state, selectedBundle, actions, setPage }) {
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <Pill tone={statusTone(invoice.status)}>{invoice.status}</Pill>
+                <StatusBadge status={invoice.status} />
                 {invoiceLocked && <Pill tone="warn">locked</Pill>}
                 {invoice?.locked && invoice.status !== "paid" && (
                   <button
@@ -5799,16 +5903,14 @@ function InvoicesPage({ state, selectedBundle, actions, setPage }) {
                   <Eye size={13} />{" "}
                   {invoiceLocked ? "View sent invoice" : "Preview"}
                 </button>
-                <button
-                  onClick={() =>
-                    window.confirm(`Delete ${invoice.number}?`) &&
-                    actions.deleteInvoice(invoice.id)
-                  }
-                  className="px-3 py-2 rounded-full text-xs font-medium flex items-center gap-1.5"
-                  style={{ border: `1px solid ${C.line}`, color: C.red }}
-                >
-                  <Trash2 size={13} /> Delete
-                </button>
+                <DestructiveMenu
+                  label={`Delete ${invoice.number}`}
+                  title={`Delete ${invoice.number}?`}
+                  body="Paid invoices and their payment history stay on the record. Unpaid drafts can be removed."
+                  disabled={!canDeleteInvoice(invoice)}
+                  disabledReason={invoiceDeleteBlockReason(invoice)}
+                  onConfirm={() => actions.deleteInvoice(invoice.id)}
+                />
               </div>
             </div>
 
@@ -6548,7 +6650,7 @@ function PaymentsPage({ state, selectedBundle, actions, setPage }) {
                       {invoice.number}
                     </p>
                     <p className="text-xs mt-1" style={{ color: C.charcoal }}>
-                      {invoice.status}
+                      {formatStatus(invoice.status)}
                     </p>
                   </div>
                   <span className="text-sm" style={{ color: C.forest }}>
@@ -6670,7 +6772,7 @@ function SessionsPage({ state, selectedBundle, actions, setPage }) {
                   {bundle.client?.name}
                 </p>
                 <p className="text-xs mt-1" style={{ color: C.charcoal }}>
-                  {entry.status}
+                  {formatStatus(entry.status)}
                 </p>
               </button>
             );
@@ -6698,15 +6800,7 @@ function SessionsPage({ state, selectedBundle, actions, setPage }) {
                 {selectedBundle.client?.name}
               </p>
             </div>
-            <Pill
-              tone={
-                session.status === "scheduled" || session.status === "completed"
-                  ? "done"
-                  : "info"
-              }
-            >
-              {session.status}
-            </Pill>
+            <StatusBadge status={session.status} />
           </div>
           <div className="flex flex-wrap gap-2 mb-5">
             <button
@@ -6975,6 +7069,7 @@ function SessionsPage({ state, selectedBundle, actions, setPage }) {
 
 function PortalPage({ selectedBundle, actions, setApp, setPage }) {
   const portal = selectedBundle.portal;
+  const [stepToRemove, setStepToRemove] = useState(null);
   if (!selectedBundle.client || !portal) {
     return (
       <EmptyState
@@ -7226,7 +7321,8 @@ function PortalPage({ selectedBundle, actions, setApp, setPage }) {
                   <option value="pending">Pending</option>
                 </select>
                 <button
-                  onClick={() => removePlanStep(step.id)}
+                  type="button"
+                  onClick={() => setStepToRemove(step)}
                   className="text-xs"
                   style={{ color: C.red }}
                 >
@@ -7251,6 +7347,21 @@ function PortalPage({ selectedBundle, actions, setApp, setPage }) {
           >
             + Add Plan & Prep step
           </button>
+          <ConfirmDialog
+            open={Boolean(stepToRemove)}
+            title="Remove this prep step?"
+            body={
+              stepToRemove
+                ? `"${stepToRemove.title || "This step"}" will disappear from the client's Plan & Prep page.`
+                : ""
+            }
+            confirmLabel="Remove step"
+            onCancel={() => setStepToRemove(null)}
+            onConfirm={() => {
+              if (stepToRemove) removePlanStep(stepToRemove.id);
+              setStepToRemove(null);
+            }}
+          />
         </div>
       </Card>
 
@@ -7634,6 +7745,47 @@ function BrandingPage({ state, actions }) {
           the whole app already runs on, not a preview.
         </p>
       </Card>
+
+      <Card className="p-5">
+        <p
+          className="text-[10px] uppercase tracking-[0.25em] mb-3"
+          style={{ color: C.taupe }}
+        >
+          Studio identity
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <Field
+            label="Business name"
+            value={settings.businessName || ""}
+            onChange={(value) =>
+              actions.updateStudioSettings({ businessName: value })
+            }
+          />
+          <Field
+            label="City"
+            value={settings.studioLocation || ""}
+            onChange={(value) =>
+              actions.updateStudioSettings({ studioLocation: value })
+            }
+          />
+          <Field
+            label="Address shown on contracts"
+            value={settings.studioAddress || ""}
+            onChange={(value) =>
+              actions.updateStudioSettings({ studioAddress: value })
+            }
+          />
+          <Field
+            label="Studio phone"
+            value={settings.phone || ""}
+            onChange={(value) => actions.updateStudioSettings({ phone: value })}
+          />
+        </div>
+        <p className="text-xs mt-3" style={{ color: C.taupe }}>
+          Contracts and the client portal read this address instead of a
+          hardcoded city.
+        </p>
+      </Card>
     </div>
   );
 }
@@ -7923,7 +8075,7 @@ function ActivityPage({ state, selectedBundle, actions, setPage }) {
         icon: FileText,
         clientId: quote.clientId,
         title: findClientName(quote.clientId),
-        body: `${quote.number || "Quote"} · ${formatCurrency(quote.total || 0)} · ${quote.status}.`,
+        body: `${quote.number || "Quote"} · ${formatCurrency(quote.total || 0)} · ${formatStatus(quote.status)}.`,
         timestamp:
           quote.viewedAt || quote.sentAt || quote.createdAt || "No timestamp",
         page: "quotes",
@@ -8233,7 +8385,7 @@ function EmailsPage({ selectedBundle, actions, setPage }) {
                   {entry.subject}
                 </p>
                 <p className="text-xs mt-1" style={{ color: C.charcoal }}>
-                  {entry.kind}
+                  {formatStatus(entry.kind)}
                 </p>
                 <p className="text-xs mt-1" style={{ color: C.taupe }}>
                   {entry.sentAt}
@@ -8315,21 +8467,14 @@ const TIME_PRESETS = [
 ];
 
 function CalendarPage({ state, selectedBundle, actions, setPage }) {
-  const TODAY_DAY = 22;
-  const [selected, setSelected] = useState(TODAY_DAY);
+  const days = useMemo(() => calendarWindow(30), []);
+  const todayKey = days[0]?.key || "";
+  const [selected, setSelected] = useState(todayKey);
   const [view, setView] = useState("today");
   const [editingAvailability, setEditingAvailability] = useState(false);
   const [customTime, setCustomTime] = useState("");
-  const days = Array.from({ length: 30 }, (_, index) => index + 1);
-  const dateLabel = (day) => `Jul ${day}, 2026`;
-  const extractDay = (value = "") => {
-    const july = String(value).match(/Jul\s+(\d{1,2})/i);
-    if (july) return Number(july[1]);
-    const iso = String(value).match(/2026-07-(\d{2})/);
-    if (iso) return Number(iso[1]);
-    const match = String(value).match(/\b(\d{1,2})\b/);
-    return match ? Number(match[1]) : null;
-  };
+  const dateLabel = (key) => key || "";
+  const dayMeta = (key) => days.find((entry) => entry.key === key);
   const timeSort = (value = "") => {
     const match = String(value).match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?/i);
     if (!match) return 9999;
@@ -8346,7 +8491,7 @@ function CalendarPage({ state, selectedBundle, actions, setPage }) {
     state.sessions
       .filter((session) => session.sessionDate)
       .forEach((session) => {
-        const day = extractDay(session.sessionDate);
+        const day = session.sessionDate;
         if (!day) return;
         const bundle = getClientBundle(state, session.clientId);
         map[day] = map[day] || [];
@@ -8387,13 +8532,23 @@ function CalendarPage({ state, selectedBundle, actions, setPage }) {
     )
       .slice()
       .sort((a, b) => timeSort(a) - timeSort(b));
-  const dayEvents = eventsByDay[selected] || [];
   const openSlots = slotsForDay(selected);
-  const weekStart = Math.max(1, Math.min(24, selected - ((selected - 1) % 7)));
-  const weekDays = Array.from(
-    { length: 7 },
-    (_, index) => weekStart + index,
-  ).filter((day) => day >= 1 && day <= 30);
+  const selectedIndex = Math.max(
+    0,
+    days.findIndex((entry) => entry.key === selected),
+  );
+  const weekStartIndex = Math.max(
+    0,
+    Math.min(
+      Math.max(days.length - 7, 0),
+      selectedIndex - (days[selectedIndex]?.weekdayIndex || 0),
+    ),
+  );
+  const weekDays = days.slice(weekStartIndex, weekStartIndex + 7).map((entry) => entry.key);
+  const monthCells = [
+    ...Array.from({ length: days[0]?.weekdayIndex || 0 }, () => null),
+    ...days,
+  ];
 
   const addCustomSlot = () => {
     if (!customTime.trim()) return;
@@ -8402,8 +8557,12 @@ function CalendarPage({ state, selectedBundle, actions, setPage }) {
   };
 
   const goToday = () => {
-    setSelected(TODAY_DAY);
+    setSelected(todayKey);
     setView("today");
+  };
+  const shiftSelected = (delta) => {
+    const next = days[selectedIndex + delta];
+    if (next) setSelected(next.key);
   };
 
   const DayAgenda = ({ day, compact = false }) => {
@@ -8564,9 +8723,7 @@ function CalendarPage({ state, selectedBundle, actions, setPage }) {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Pill tone={statusTone(session.status)}>
-                    {session.status}
-                  </Pill>
+                  <StatusBadge status={session.status} />
                   <ChevronRight size={14} color={C.taupe} />
                 </div>
               </button>
@@ -8586,14 +8743,18 @@ function CalendarPage({ state, selectedBundle, actions, setPage }) {
               </button>
               <p className="ecc-display text-2xl" style={{ color: C.ink }}>
                 {view === "week"
-                  ? `Week of ${dateLabel(weekStart)}`
+                  ? `Week of ${dateLabel(weekDays[0])}`
                   : view === "today"
-                    ? dateLabel(TODAY_DAY)
-                    : "July 2026"}
+                    ? dateLabel(todayKey)
+                    : calendarRangeLabel(days)}
               </p>
               <div className="flex gap-3">
-                <ChevronLeft size={18} color={C.charcoal} />
-                <ChevronRight size={18} color={C.charcoal} />
+                <button type="button" aria-label="Previous week" onClick={() => shiftSelected(-7)}>
+                  <ChevronLeft size={18} color={C.charcoal} />
+                </button>
+                <button type="button" aria-label="Next week" onClick={() => shiftSelected(7)}>
+                  <ChevronRight size={18} color={C.charcoal} />
+                </button>
               </div>
             </div>
 
@@ -8608,7 +8769,7 @@ function CalendarPage({ state, selectedBundle, actions, setPage }) {
                 >
                   Today calendar
                 </p>
-                <DayAgenda day={TODAY_DAY} />
+                <DayAgenda day={todayKey} />
               </div>
             ) : view === "week" ? (
               <div className="grid grid-cols-1 md:grid-cols-7 gap-2 mt-2">
@@ -8631,7 +8792,10 @@ function CalendarPage({ state, selectedBundle, actions, setPage }) {
                           className="ecc-display text-xl"
                           style={{ color: C.ink }}
                         >
-                          {day}
+                          {dayMeta(day)?.day || ""}
+                        </p>
+                        <p className="text-[10px]" style={{ color: C.taupe }}>
+                          {dayMeta(day)?.weekday}
                         </p>
                         <p className="text-[10px]" style={{ color: C.taupe }}>
                           {(eventsByDay[day] || []).length} booked ·{" "}
@@ -8657,7 +8821,11 @@ function CalendarPage({ state, selectedBundle, actions, setPage }) {
                   ))}
                 </div>
                 <div className="grid grid-cols-7 gap-1">
-                  {days.map((day) => {
+                  {monthCells.map((entry, index) => {
+                    if (!entry) {
+                      return <div key={`pad-${index}`} className="min-h-24" />;
+                    }
+                    const day = entry.key;
                     const has = eventsByDay[day];
                     const slots = slotsForDay(day).length;
                     const isSelected = day === selected;
@@ -8678,7 +8846,10 @@ function CalendarPage({ state, selectedBundle, actions, setPage }) {
                           border: `1px solid ${C.line}`,
                         }}
                       >
-                        <p className="font-medium">{day}</p>
+                        <p className="font-medium">
+                          {entry.day}
+                          {entry.isToday ? " · today" : ""}
+                        </p>
                         {has &&
                           has.slice(0, 2).map((event, index) => (
                             <p
@@ -9354,7 +9525,7 @@ const SEED_TEMPLATES = {
       sessionType: "Wedding",
       status: "Active",
       body: `Photography services agreement between EC Creative Studios and {{client_name}} for {{session_type}}.`,
-      modules: [],
+      modules: WEDDING_CONTRACT_MODULES,
       settings: {
         signatureRequired: true,
         documentExpiry: false,
@@ -10633,16 +10804,26 @@ async function ensureNotificationRegistration() {
         userVisibleOnly: true,
         applicationServerKey: base64ToUint8Array(publicKey),
       }));
-    try {
-      await fetch("/api/push/subscribe", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subscription }),
-      });
-    } catch {
-      // The frontend keeps the device locally until the Supabase push endpoint is connected.
+    const onDemo =
+      typeof window !== "undefined" &&
+      (window.location.pathname === "/demo" ||
+        window.location.pathname.startsWith("/demo/"));
+    if (!onDemo) {
+      try {
+        await fetch("/api/push/subscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ subscription }),
+        });
+      } catch {
+        // The frontend keeps the device locally until the Supabase push endpoint is connected.
+      }
     }
-    return { permission, mode: "web-push", subscription };
+    return {
+      permission,
+      mode: onDemo ? "local" : "web-push",
+      subscription: onDemo ? null : subscription,
+    };
   }
 
   return {
@@ -11122,9 +11303,3 @@ function nextActionPage(bundle) {
   return "projects";
 }
 
-function statusTone(status) {
-  if (["accepted", "signed", "paid"].includes(status)) return "done";
-  if (["sent", "viewed", "partially_paid"].includes(status)) return "info";
-  if (["declined", "cancelled", "refunded"].includes(status)) return "warn";
-  return "neutral";
-}

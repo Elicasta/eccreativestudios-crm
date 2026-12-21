@@ -21,7 +21,7 @@ export default function TopSwitcher({
           className="hidden sm:inline text-xs ecc-body"
           style={{ color: C.taupe }}
         >
-          local crm demo · selected pipeline stage: {stageLabel}
+          Demo · saved on this device · {stageLabel}
         </span>
       </div>
       <div

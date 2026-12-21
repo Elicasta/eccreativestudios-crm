@@ -1,12 +1,14 @@
+import { studioDate } from "./dates";
+
 export const SARAH = {
   name: "Sarah Garcia",
   email: "sarahgarcia@email.com",
-  phone: "(214) 555-3872",
+  phone: "(305) 555-3872",
   sessionType: "Maternity Session",
-  date: "July 20, 2026",
+  date: "Upcoming session",
   time: "4:30 PM",
-  location: "Dallas, TX",
-  studio: "The Light Haus Studio",
+  location: "Miami, FL",
+  studio: "Mint Room Studios",
   budget: "$900–$1,500",
   package: "The Signature Experience",
   quoteId: "Q-1001",
@@ -21,31 +23,31 @@ export const DEMO_ROWS = [
     name: "Daniel Andersson",
     type: "Family Session",
     budget: "$800–$1,200",
-    received: "Jun 22, 2026",
+    received: studioDate(-14),
   },
   {
     name: "Jessica Lee",
     type: "Maternity Session",
     budget: "$700–$1,000",
-    received: "Jun 22, 2026",
+    received: studioDate(-14),
   },
   {
     name: "Ashley Morgan",
     type: "Newborn Session",
     budget: "$900–$1,500",
-    received: "Jun 21, 2026",
+    received: studioDate(-16),
   },
   {
     name: "Thomas & Rachel",
     type: "Wedding",
     budget: "—",
-    received: "Jun 20, 2026",
+    received: studioDate(-18),
   },
   {
     name: "James Family",
     type: "Family Session",
     budget: "—",
-    received: "Jun 19, 2026",
+    received: studioDate(-19),
   },
 ];
 

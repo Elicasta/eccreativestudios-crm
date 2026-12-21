@@ -1,3 +1,10 @@
+import { studioDate } from "./dates";
+import { DEFAULT_STUDIO_SETTINGS } from "./studio";
+import {
+  CONTRACT_TEMPLATE_NAMES,
+  contractTemplateForSession,
+} from "./templates";
+
 const money = (value) => Number((value || 0).toFixed(2));
 
 const sumLineItems = (lineItems = [], { includeOptional = false } = {}) =>
@@ -480,13 +487,44 @@ const defaultPortalSteps = [
   },
 ];
 
-const defaultContractTemplates = [
-  "Standard Photography Agreement",
-  "Wedding Agreement",
-  "Branding Agreement",
-  "Event Agreement",
-  "Milestone Package Agreement",
-];
+const defaultContractTemplates = CONTRACT_TEMPLATE_NAMES;
+
+export function canDeleteQuote(quote) {
+  if (!quote) return false;
+  return quote.status !== "accepted" && quote.status !== "signed";
+}
+
+export function canDeleteContract(contract) {
+  if (!contract) return false;
+  return contract.status !== "signed";
+}
+
+export function canDeleteInvoice(invoice) {
+  if (!invoice) return false;
+  return invoice.status !== "paid" && Number(invoice.amountPaid || 0) <= 0;
+}
+
+export function quoteDeleteBlockReason(quote) {
+  if (!quote) return "Quote not found";
+  if (quote.status === "accepted" || quote.status === "signed") {
+    return "Accepted quotes stay on record";
+  }
+  return "";
+}
+
+export function contractDeleteBlockReason(contract) {
+  if (!contract) return "Contract not found";
+  if (contract.status === "signed") return "Signed contracts stay on record";
+  return "";
+}
+
+export function invoiceDeleteBlockReason(invoice) {
+  if (!invoice) return "Invoice not found";
+  if (invoice.status === "paid" || Number(invoice.amountPaid || 0) > 0) {
+    return "Paid invoices stay on record";
+  }
+  return "";
+}
 
 export const DEFAULT_NOTIFICATION_SETTINGS = {
   enabled: false,
@@ -535,7 +573,7 @@ export function createInitialState() {
     clientId: clientSarahId,
     inquiryId: inquirySarahId,
     eventType: "Maternity Session",
-    sessionDate: "Jul 20, 2026",
+    sessionDate: studioDate(8),
     location: "Miami, FL",
     status: "accepted",
     lineItems: [],
@@ -550,11 +588,11 @@ export function createInitialState() {
     tax: 0,
     notes:
       "Includes creative planning call, wardrobe guidance, and gallery delivery.",
-    expirationDate: "Jul 5, 2026",
-    createdAt: "Jun 1, 2026",
-    sentAt: "Jun 2, 2026",
-    viewedAt: "Jun 2, 2026",
-    acceptedAt: "Jun 3, 2026",
+    expirationDate: studioDate(-10),
+    createdAt: studioDate(-40),
+    sentAt: studioDate(-39),
+    viewedAt: studioDate(-39),
+    acceptedAt: studioDate(-38),
   });
 
   const ashleyQuote = recalcQuote({
@@ -577,9 +615,9 @@ export function createInitialState() {
     discount: 0,
     tax: 0,
     notes: "Held for 7 days pending approval.",
-    expirationDate: "Jun 29, 2026",
-    createdAt: "Jun 21, 2026",
-    sentAt: "Jun 22, 2026",
+    expirationDate: studioDate(10),
+    createdAt: studioDate(-16),
+    sentAt: studioDate(-14),
   });
 
   const thomasQuote = recalcQuote({
@@ -588,7 +626,7 @@ export function createInitialState() {
     clientId: clientThomasId,
     inquiryId: inquiryThomasId,
     eventType: "Wedding",
-    sessionDate: "Oct 14, 2026",
+    sessionDate: studioDate(60),
     location: "Miami, FL",
     status: "accepted",
     lineItems: buildQuoteItems({
@@ -602,10 +640,10 @@ export function createInitialState() {
     discount: 0,
     tax: 0,
     notes: "Coverage includes engagement planning and highlight reel.",
-    expirationDate: "Jun 28, 2026",
-    createdAt: "Jun 18, 2026",
-    sentAt: "Jun 19, 2026",
-    acceptedAt: "Jun 20, 2026",
+    expirationDate: studioDate(7),
+    createdAt: studioDate(-20),
+    sentAt: studioDate(-19),
+    acceptedAt: studioDate(-18),
   });
 
   const sarahDepositInvoice = recalcInvoice({
@@ -620,10 +658,10 @@ export function createInitialState() {
     lineItems: buildInvoiceItems("Deposit to secure session", 750),
     tax: 0,
     amountPaid: 750,
-    dueDate: "Jun 18, 2026",
-    createdAt: "Jun 12, 2026",
-    sentAt: "Jun 12, 2026",
-    paidAt: "Jun 18, 2026",
+    dueDate: studioDate(-20),
+    createdAt: studioDate(-28),
+    sentAt: studioDate(-28),
+    paidAt: studioDate(-20),
     paymentMethod: "Card",
     internalNotes: "Deposit captured through portal.",
     locked: true,
@@ -632,9 +670,9 @@ export function createInitialState() {
   return {
     selectedClientId: clientSarahId,
     availability: [
-      { date: "Jul 18, 2026", times: ["9:00 AM", "1:00 PM"] },
-      { date: "Jul 20, 2026", times: ["10:00 AM", "4:30 PM"] },
-      { date: "Jul 22, 2026", times: ["10:00 AM", "2:00 PM"] },
+      { date: studioDate(4), times: ["9:00 AM", "1:00 PM"] },
+      { date: studioDate(8), times: ["10:00 AM", "4:30 PM"] },
+      { date: studioDate(12), times: ["10:00 AM", "2:00 PM"] },
     ],
     scheduledEmails: [],
     marketingCampaigns: [
@@ -644,7 +682,7 @@ export function createInitialState() {
         segment: "All clients",
         status: "Sent",
         stats: "41% open · 9% click",
-        createdAt: "Jun 1, 2026",
+        createdAt: studioDate(-40),
       },
       {
         id: "camp_welcome",
@@ -652,7 +690,7 @@ export function createInitialState() {
         segment: "All inquiries",
         status: "Automated",
         stats: "Triggers on inquiry approval",
-        createdAt: "Jan 5, 2026",
+        createdAt: studioDate(-200),
       },
       {
         id: "camp_reengage",
@@ -660,7 +698,7 @@ export function createInitialState() {
         segment: "Returning inquiry",
         status: "Draft",
         stats: "—",
-        createdAt: "Mar 3, 2026",
+        createdAt: studioDate(-120),
       },
     ],
     socialRules: [
@@ -683,10 +721,7 @@ export function createInitialState() {
         count: 64,
       },
     ],
-    studioSettings: {
-      heroImageUrl: "",
-      heroHeadline: "Admin first. Booking rules before everything else.",
-    },
+    studioSettings: { ...DEFAULT_STUDIO_SETTINGS },
     packages: basePackages,
     addons: baseAddons,
     locations: defaultLocations,
@@ -698,74 +733,74 @@ export function createInitialState() {
       "Newborn Template",
       "Family Template",
       "Branding Template",
-      "Wedding Template",
+      "Wedding Coverage Quote",
       "Event Template",
     ],
     portalDefaults: defaultPortalSteps,
     calendarConnections: { google: false, apple: false },
     notificationSettings: DEFAULT_NOTIFICATION_SETTINGS,
     notificationEvents: [],
-    availabilityLastEditedAt: "Jun 22, 2026 at 4:15 PM",
+    availabilityLastEditedAt: `${studioDate(-14)} at 4:15 PM`,
     inquiries: [
       {
         id: inquirySarahId,
         clientId: clientSarahId,
         name: "Sarah Garcia",
         email: "sarahgarcia@email.com",
-        phone: "(214) 555-3872",
+        phone: "(305) 555-3872",
         sessionType: "Maternity Session",
         packageId: "pkg_maternity_signature",
         budgetRange: "$900-$1,500",
-        desiredDate: "Jul 20, 2026",
+        desiredDate: studioDate(8),
         location: "Miami, FL",
         notes: "Looking for soft, timeless images with editorial direction.",
         status: "converted",
-        receivedAt: "May 30, 2026",
+        receivedAt: studioDate(-50),
       },
       {
         id: inquiryDanielId,
         clientId: null,
         name: "Daniel Andersson",
         email: "daniel@example.com",
-        phone: "(214) 555-4411",
+        phone: "(305) 555-4411",
         sessionType: "Family Session",
         packageId: "pkg_family_story",
         budgetRange: "$800-$1,200",
-        desiredDate: "Aug 9, 2026",
-        location: "Plano, TX",
+        desiredDate: studioDate(24),
+        location: "Coral Gables, FL",
         notes: "Wants outdoor golden-hour session with two toddlers.",
         status: "new",
-        receivedAt: "Jun 22, 2026",
+        receivedAt: studioDate(-14),
       },
       {
         id: inquiryAshleyId,
         clientId: clientAshleyId,
         name: "Ashley Morgan",
         email: "ashley.morgan@example.com",
-        phone: "(469) 555-9001",
+        phone: "(786) 555-9001",
         sessionType: "Newborn Session",
         packageId: "pkg_newborn_essential",
         budgetRange: "$900-$1,500",
-        desiredDate: "Jul 29, 2026",
+        desiredDate: studioDate(18),
         location: "Miami, FL",
         notes: "Nursery palette is cream and sage.",
         status: "approved",
-        receivedAt: "Jun 21, 2026",
+        receivedAt: studioDate(-16),
       },
       {
         id: inquiryThomasId,
         clientId: clientThomasId,
         name: "Thomas & Rachel",
         email: "thomasrachel@example.com",
-        phone: "(817) 555-3002",
+        phone: "(954) 555-3002",
         sessionType: "Wedding",
         packageId: "pkg_wedding_heirloom",
         budgetRange: "$3,500-$5,000",
-        desiredDate: "Oct 14, 2026",
+        desiredDate: studioDate(60),
         location: "Miami, FL",
         notes: "Needs full-day coverage and social teaser.",
         status: "approved",
-        receivedAt: "Jun 20, 2026",
+        receivedAt: studioDate(-18),
       },
     ],
     clients: [
@@ -774,12 +809,12 @@ export function createInitialState() {
         inquiryId: inquirySarahId,
         name: "Sarah Garcia",
         email: "sarahgarcia@email.com",
-        phone: "(214) 555-3872",
+        phone: "(305) 555-3872",
         sessionType: "Maternity Session",
         packageId: "pkg_maternity_signature",
         status: "active",
         city: "Miami, FL",
-        preferredLocationId: "loc_light_haus",
+        preferredLocationId: "loc_mint_room",
         tags: ["Maternity", "Returning inquiry"],
       },
       {
@@ -787,12 +822,12 @@ export function createInitialState() {
         inquiryId: inquiryAshleyId,
         name: "Ashley Morgan",
         email: "ashley.morgan@example.com",
-        phone: "(469) 555-9001",
+        phone: "(786) 555-9001",
         sessionType: "Newborn Session",
         packageId: "pkg_newborn_essential",
         status: "active",
         city: "Miami, FL",
-        preferredLocationId: "loc_light_haus",
+        preferredLocationId: "loc_mint_room",
         tags: ["Newborn"],
       },
       {
@@ -800,12 +835,12 @@ export function createInitialState() {
         inquiryId: inquiryThomasId,
         name: "Thomas & Rachel",
         email: "thomasrachel@example.com",
-        phone: "(817) 555-3002",
+        phone: "(954) 555-3002",
         sessionType: "Wedding",
         packageId: "pkg_wedding_heirloom",
         status: "active",
         city: "Miami, FL",
-        preferredLocationId: "loc_stockyards",
+        preferredLocationId: "loc_vizcaya",
         tags: ["Wedding", "High touch"],
       },
     ],
@@ -816,11 +851,11 @@ export function createInitialState() {
         number: "CON-1001",
         clientId: clientSarahId,
         quoteId: sarahQuoteId,
-        templateName: "Portrait Session Agreement",
+        templateName: contractTemplateForSession("Maternity Session"),
         status: "signed",
-        createdAt: "Jun 10, 2026",
-        sentAt: "Jun 10, 2026",
-        signedAt: "Jun 11, 2026",
+        createdAt: studioDate(-30),
+        sentAt: studioDate(-30),
+        signedAt: studioDate(-29),
         signerName: "Sarah Garcia",
         clauses: DEFAULT_CONTRACT_CLAUSES,
       },
@@ -829,10 +864,10 @@ export function createInitialState() {
         number: "CON-1002",
         clientId: clientThomasId,
         quoteId: thomasQuoteId,
-        templateName: "Wedding Coverage Agreement",
+        templateName: contractTemplateForSession("Wedding"),
         status: "sent",
-        createdAt: "Jun 21, 2026",
-        sentAt: "Jun 21, 2026",
+        createdAt: studioDate(-16),
+        sentAt: studioDate(-16),
         signedAt: "",
         signerName: "",
         clauses: DEFAULT_CONTRACT_CLAUSES,
@@ -846,7 +881,7 @@ export function createInitialState() {
         invoiceId: sarahDepositInvoiceId,
         amount: 750,
         method: "Card",
-        paidAt: "Jun 18, 2026",
+        paidAt: studioDate(-20),
         note: "Deposit paid through portal",
       },
     ],
@@ -861,12 +896,12 @@ export function createInitialState() {
         status: "awaiting_schedule",
         sessionDate: "",
         sessionTime: "",
-        locationId: "loc_light_haus",
+        locationId: "loc_mint_room",
         prepStatus: "awaiting_client_date",
         galleryStatus: "not_ready",
-        projectCreatedAt: "Jun 18, 2026",
-        portalAccessSentAt: "Jun 18, 2026",
-        availabilityEmailSentAt: "Jun 18, 2026",
+        projectCreatedAt: studioDate(-20),
+        portalAccessSentAt: studioDate(-20),
+        availabilityEmailSentAt: studioDate(-20),
         calendarInviteSentAt: "",
         notes:
           "Deposit received. Waiting for final date confirmation through portal.",
@@ -881,7 +916,7 @@ export function createInitialState() {
         status: "planning",
         sessionDate: "",
         sessionTime: "",
-        locationId: "loc_light_haus",
+        locationId: "loc_mint_room",
         prepStatus: "not_started",
         galleryStatus: "not_ready",
         projectCreatedAt: "",
@@ -900,7 +935,7 @@ export function createInitialState() {
         status: "contract_pending",
         sessionDate: "",
         sessionTime: "",
-        locationId: "loc_stockyards",
+        locationId: "loc_vizcaya",
         prepStatus: "contract_out",
         galleryStatus: "not_ready",
         projectCreatedAt: "",
@@ -972,14 +1007,14 @@ export function createInitialState() {
         clientId: clientSarahId,
         from: "studio",
         text: "Hi Sarah! Your deposit is in. Pick your date whenever you're ready and we'll lock everything in.",
-        createdAt: "Jun 18, 2026",
+        createdAt: studioDate(-20),
       },
       {
         id: "msg_2",
         clientId: clientSarahId,
         from: "client",
         text: "Perfect. I’m looking at the available dates now.",
-        createdAt: "Jun 18, 2026",
+        createdAt: studioDate(-20),
       },
     ],
     notes: [
@@ -987,13 +1022,13 @@ export function createInitialState() {
         id: "note_1",
         clientId: clientSarahId,
         body: "Client prefers soft neutral styling and wants to include partner for a short set.",
-        createdAt: "Jun 2, 2026",
+        createdAt: studioDate(-39),
       },
       {
         id: "note_2",
         clientId: clientThomasId,
         body: "Needs social teaser add-on reflected in proposal copy.",
-        createdAt: "Jun 20, 2026",
+        createdAt: studioDate(-18),
       },
     ],
     activity: [
@@ -1001,25 +1036,25 @@ export function createInitialState() {
         id: "act_1",
         clientId: clientSarahId,
         text: "Deposit invoice INV-1001 paid by card",
-        createdAt: "Jun 18, 2026",
+        createdAt: studioDate(-20),
       },
       {
         id: "act_2",
         clientId: clientThomasId,
         text: "Contract CON-1002 sent for signature",
-        createdAt: "Jun 21, 2026",
+        createdAt: studioDate(-16),
       },
       {
         id: "act_3",
         clientId: clientAshleyId,
         text: "Quote QUO-1002 sent to Ashley Morgan",
-        createdAt: "Jun 22, 2026",
+        createdAt: studioDate(-14),
       },
       {
         id: "act_4",
         clientId: inquiryDanielId,
         text: "New inquiry received from Daniel Andersson",
-        createdAt: "Jun 22, 2026",
+        createdAt: studioDate(-14),
       },
     ],
     emailLogs: [
@@ -1028,14 +1063,14 @@ export function createInitialState() {
         clientId: clientSarahId,
         kind: "invoice",
         subject: "Your invoice from EC Creative Studios",
-        sentAt: "Jun 12, 2026",
+        sentAt: studioDate(-28),
       },
       {
         id: "email_2",
         clientId: clientSarahId,
         kind: "portal_access",
         subject: "Your EC Creative Studios portal is ready",
-        sentAt: "Jun 18, 2026",
+        sentAt: studioDate(-20),
       },
     ],
   };
@@ -1637,7 +1672,7 @@ export function crmReducer(state, action) {
 
     case "delete_quote": {
       const quote = state.quotes.find((entry) => entry.id === action.quoteId);
-      if (!quote) return state;
+      if (!canDeleteQuote(quote)) return state;
       const bundle = getClientBundle(state, quote.clientId);
       return withActivity(
         {
@@ -1850,7 +1885,7 @@ export function crmReducer(state, action) {
           number: `CON-${1000 + nextState.contracts.length + 1}`,
           clientId: quote.clientId,
           quoteId: quote.id,
-          templateName: "Portrait Session Agreement",
+          templateName: contractTemplateForSession(client?.sessionType),
           status: "draft",
           createdAt: dayStamp(),
           sentAt: "",
@@ -1947,7 +1982,7 @@ export function crmReducer(state, action) {
         number: `CON-${1000 + state.contracts.length + 1}`,
         clientId: action.clientId,
         quoteId: quote.id,
-        templateName: "Portrait Session Agreement",
+        templateName: contractTemplateForSession(bundle.client.sessionType),
         status: "draft",
         createdAt: dayStamp(),
         sentAt: "",
@@ -2441,6 +2476,20 @@ export function crmReducer(state, action) {
       );
     }
 
+    case "mark_messages_read": {
+      const audience = action.from || "studio";
+      return {
+        ...state,
+        messages: (state.messages || []).map((entry) =>
+          entry.clientId === action.clientId &&
+          entry.from === audience &&
+          !entry.readAt
+            ? { ...entry, readAt: stamp() }
+            : entry,
+        ),
+      };
+    }
+
     case "force_stage": {
       const { clientId, stageKey } = action;
       const targetRank = FORCE_STAGE_ORDER.indexOf(stageKey);
@@ -2546,7 +2595,9 @@ export function crmReducer(state, action) {
             number: `CON-${1000 + working.contracts.length + 1}`,
             clientId,
             quoteId: acceptedQuote.id,
-            templateName: "Portrait Session Agreement",
+            templateName: contractTemplateForSession(
+              bundle.client?.sessionType,
+            ),
             status: "draft",
             createdAt: dayStamp(),
             sentAt: "",
@@ -2710,7 +2761,7 @@ export function crmReducer(state, action) {
         const session = bundle.session;
         if (session && !session.sessionDate) {
           const slot = {
-            date: "Jul 20, 2026",
+            date: studioDate(8),
             time: "4:30 PM",
             locationName: "Mint Room Studios",
           };
@@ -2868,7 +2919,7 @@ export function crmReducer(state, action) {
       const contract = state.contracts.find(
         (entry) => entry.id === action.contractId,
       );
-      if (!contract) return state;
+      if (!canDeleteContract(contract)) return state;
       const bundle = getClientBundle(state, contract.clientId);
       return withActivity(
         {
@@ -2979,7 +3030,7 @@ export function crmReducer(state, action) {
       const invoice = state.invoices.find(
         (entry) => entry.id === action.invoiceId,
       );
-      if (!invoice) return state;
+      if (!canDeleteInvoice(invoice)) return state;
       const bundle = getClientBundle(state, invoice.clientId);
       return withActivity(
         {

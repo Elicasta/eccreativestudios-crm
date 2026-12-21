@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   CalendarDays,
   Check,
@@ -23,7 +23,9 @@ import {
 } from "lucide-react";
 import { C } from "../lib/brand";
 import { formatCurrency, PIPELINE_LABELS } from "../lib/crm";
-import { Card, Pill, StatusLight } from "../components/ui";
+import { formatStatus } from "../lib/status";
+import { studioIdentity } from "../lib/studio";
+import { Card, Pill, StatusBadge, StatusLight } from "../components/ui";
 import { LinkPreviewCard } from "../components/LinkPreviewCard";
 
 const NAV = [
@@ -44,23 +46,19 @@ const BOTTOM_NAV = [
   { key: "__more", label: "More", icon: Menu },
 ];
 
-const SLOT_OPTIONS = [
-  {
-    date: "Jul 18, 2026",
-    time: "9:00 AM",
-    locationName: "The Light Haus Studio",
-  },
-  {
-    date: "Jul 20, 2026",
-    time: "4:30 PM",
-    locationName: "The Light Haus Studio",
-  },
-  { date: "Jul 22, 2026", time: "10:00 AM", locationName: "Dallas Arboretum" },
-];
-
-export default function ClientApp({ state, selectedBundle, actions }) {
-  const [page, setPage] = useState("overview");
+export default function ClientApp({
+  state,
+  selectedBundle,
+  actions,
+  page = "overview",
+  onPageChange,
+}) {
   const [drawer, setDrawer] = useState(false);
+  const setPage = (nextPage) => onPageChange?.(nextPage);
+  const unreadMessages = (selectedBundle.messages || []).filter(
+    (message) => message.from === "studio" && !message.readAt,
+  ).length;
+  const studioPlace = studioIdentity(state.studioSettings).place;
 
   if (!selectedBundle.client) {
     return null;
@@ -77,6 +75,7 @@ export default function ClientApp({ state, selectedBundle, actions }) {
           setPage={setPage}
           clientName={selectedBundle.client.name}
           sessionType={selectedBundle.client.sessionType}
+          unreadMessages={unreadMessages}
         />
       </aside>
 
@@ -94,6 +93,7 @@ export default function ClientApp({ state, selectedBundle, actions }) {
               }}
               clientName={selectedBundle.client.name}
               sessionType={selectedBundle.client.sessionType}
+              unreadMessages={unreadMessages}
             />
           </div>
           <div
@@ -137,18 +137,26 @@ export default function ClientApp({ state, selectedBundle, actions }) {
               selectedBundle={selectedBundle}
               actions={actions}
               setPage={setPage}
+              studioPlace={studioPlace}
             />
           )}
           {page === "documents" && (
             <DocumentsPage selectedBundle={selectedBundle} actions={actions} />
           )}
           {page === "details" && (
-            <DetailsPage selectedBundle={selectedBundle} />
+            <DetailsPage
+              selectedBundle={selectedBundle}
+              studioPlace={studioPlace}
+            />
           )}
           {page === "vision" && <VisionPage selectedBundle={selectedBundle} />}
           {page === "plan" && <PlanPage selectedBundle={selectedBundle} />}
           {page === "messages" && (
-            <MessagesPage selectedBundle={selectedBundle} actions={actions} />
+            <MessagesPage
+              selectedBundle={selectedBundle}
+              actions={actions}
+              studioPlace={studioPlace}
+            />
           )}
           {page === "payments" && (
             <PaymentsPage selectedBundle={selectedBundle} actions={actions} />
@@ -166,15 +174,24 @@ export default function ClientApp({ state, selectedBundle, actions }) {
         {BOTTOM_NAV.map((item) => {
           const Icon = item.icon;
           const active = item.key === "__more" ? drawer : page === item.key;
+          const badge = item.key === "messages" ? unreadMessages : 0;
           return (
             <button
               key={item.key}
               onClick={() =>
                 item.key === "__more" ? setDrawer(true) : setPage(item.key)
               }
-              className="flex flex-col items-center gap-0.5 px-2"
+              className="relative flex flex-col items-center gap-0.5 px-3 py-1 min-w-[64px]"
             >
               <Icon size={18} color={active ? C.forest : C.taupe} />
+              {badge > 0 && (
+                <span
+                  className="absolute top-0 right-2 min-w-4 h-4 px-1 rounded-full text-[9px] font-medium grid place-items-center text-white"
+                  style={{ background: C.forest }}
+                >
+                  {badge}
+                </span>
+              )}
               <span
                 className="text-[10px]"
                 style={{ color: active ? C.forest : C.taupe }}
@@ -189,7 +206,13 @@ export default function ClientApp({ state, selectedBundle, actions }) {
   );
 }
 
-function PortalSidebar({ page, setPage, clientName, sessionType }) {
+function PortalSidebar({
+  page,
+  setPage,
+  clientName,
+  sessionType,
+  unreadMessages = 0,
+}) {
   return (
     <>
       <div className="mb-8 px-1">
@@ -216,7 +239,18 @@ function PortalSidebar({ page, setPage, clientName, sessionType }) {
               }}
             >
               <Icon size={15} />
-              {item.label}
+              <span className="flex-1 text-left">{item.label}</span>
+              {item.key === "messages" && unreadMessages > 0 && (
+                <span
+                  className="min-w-5 h-5 px-1 rounded-full text-[10px] font-medium grid place-items-center"
+                  style={{
+                    background: active ? "#fff" : C.forest,
+                    color: active ? C.forest : "#fff",
+                  }}
+                >
+                  {unreadMessages}
+                </span>
+              )}
             </button>
           );
         })}
@@ -231,7 +265,7 @@ function PortalSidebar({ page, setPage, clientName, sessionType }) {
   );
 }
 
-function OverviewPage({ state, selectedBundle, actions, setPage }) {
+function OverviewPage({ state, selectedBundle, actions, setPage, studioPlace }) {
   const session = selectedBundle.session;
   const portal = selectedBundle.portal;
   const quote = selectedBundle.primaryQuote;
@@ -292,7 +326,7 @@ function OverviewPage({ state, selectedBundle, actions, setPage }) {
         <button onClick={() => setPage("details")} className="text-left">
           <InfoCard
             label="Session status"
-            value={session?.status || "planning"}
+            value={formatStatus(session?.status || "planning")}
           />
         </button>
         <button onClick={() => setPage("payments")} className="text-left">
@@ -432,7 +466,7 @@ function OverviewPage({ state, selectedBundle, actions, setPage }) {
                   portal?.customTime ||
                   "To be confirmed"}
               </p>
-              <p>Location: {portal?.customLocation || "Dallas, TX"}</p>
+              <p>Location: {portal?.customLocation || studioPlace}</p>
             </div>
           </Card>
         </button>
@@ -865,7 +899,7 @@ function DocumentsPage({ selectedBundle, actions }) {
   );
 }
 
-function DetailsPage({ selectedBundle }) {
+function DetailsPage({ selectedBundle, studioPlace = "Miami, FL" }) {
   const unlocked =
     selectedBundle.stage === "session_scheduled" ||
     selectedBundle.stage === "completed" ||
@@ -877,7 +911,7 @@ function DetailsPage({ selectedBundle }) {
   }
   const session = selectedBundle.session;
   const portal = selectedBundle.portal;
-  const address = portal?.customLocation || "Dallas, TX";
+  const address = portal?.customLocation || studioPlace;
   const mapsUrl = `https://maps.apple.com/?q=${encodeURIComponent(address)}`;
   return (
     <Card className="p-5">
@@ -1218,6 +1252,12 @@ function GalleryPage({ selectedBundle }) {
 
 function MessagesPage({ selectedBundle, actions }) {
   const [draft, setDraft] = useState("");
+  useEffect(() => {
+    const unread = (selectedBundle.messages || []).some(
+      (message) => message.from === "studio" && !message.readAt,
+    );
+    if (unread) actions.markMessagesRead?.(selectedBundle.client.id, "studio");
+  }, [actions, selectedBundle.client.id, selectedBundle.messages]);
 
   return (
     <Card className="p-5">
@@ -1296,18 +1336,7 @@ function PaymentsPage({ selectedBundle, actions }) {
                 {invoice.dueDate ? ` • due ${invoice.dueDate}` : ""}
               </p>
             </div>
-            <Pill
-              tone={
-                invoice.status === "paid"
-                  ? "done"
-                  : invoice.status === "sent" ||
-                      invoice.status === "partially_paid"
-                    ? "info"
-                    : "neutral"
-              }
-            >
-              {invoice.status}
-            </Pill>
+            <StatusBadge status={invoice.status} />
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-4">
             <InfoCard label="Total" value={formatCurrency(invoice.total)} />
@@ -1451,19 +1480,7 @@ function DocumentStatusCard({ icon: Icon, title, status, description }) {
         {description}
       </p>
       <div className="mt-3">
-        <Pill
-          tone={
-            status === "accepted" || status === "signed" || status === "paid"
-              ? "done"
-              : status === "sent" ||
-                  status === "viewed" ||
-                  status === "partially_paid"
-                ? "info"
-                : "neutral"
-          }
-        >
-          {status}
-        </Pill>
+        <StatusBadge status={status} />
       </div>
     </Card>
   );
@@ -1479,19 +1496,7 @@ function ActionDocument({ title, body, status, actions = [] }) {
         {body}
       </p>
       <div className="mt-3">
-        <Pill
-          tone={
-            status === "accepted" || status === "signed" || status === "paid"
-              ? "done"
-              : status === "sent" ||
-                  status === "viewed" ||
-                  status === "partially_paid"
-                ? "info"
-                : "neutral"
-          }
-        >
-          {status}
-        </Pill>
+        <StatusBadge status={status} />
       </div>
       <div className="flex flex-wrap gap-2 mt-4">
         {actions.filter(Boolean).map((action) => (

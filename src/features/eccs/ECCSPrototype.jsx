@@ -1,7 +1,9 @@
 "use client";
 
-import React, { useEffect, useMemo, useReducer, useState } from "react";
+import React, { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { C } from "./lib/brand";
+import { buildDemoHref, isDemoMutation, parseDemoRoute } from "./lib/demo-route";
+import { DEFAULT_STUDIO_SETTINGS } from "./lib/studio";
 import {
   createInitialState,
   crmReducer,
@@ -15,7 +17,7 @@ import ManualOverride from "./components/ManualOverride";
 import AdminApp from "./admin/AdminApp";
 import ClientApp from "./client/ClientApp";
 
-const STORAGE_KEY = "eccs-crm-v7";
+const STORAGE_KEY = "eccs-crm-v8";
 
 const PUSH_SENT_KEY = "eccs-crm-push-sent-v1";
 const PUSH_BOOTSTRAP_KEY = "eccs-crm-push-bootstrapped-v1";
@@ -259,6 +261,11 @@ function initState() {
         : fresh.portalDefaults,
       calendarConnections:
         stored.calendarConnections || fresh.calendarConnections,
+      studioSettings: {
+        ...DEFAULT_STUDIO_SETTINGS,
+        ...(fresh.studioSettings || {}),
+        ...(stored.studioSettings || {}),
+      },
       notificationSettings: normalizeNotificationSettings(
         stored.notificationSettings || fresh.notificationSettings,
       ),
@@ -282,14 +289,108 @@ function initState() {
   }
 }
 
+function installDemoWriteGuard() {
+  if (typeof window === "undefined" || window.__eccsDemoWriteGuard) return;
+  const pathname = window.location.pathname;
+  if (!(pathname === "/demo" || pathname.startsWith("/demo/"))) return;
+  window.__eccsDemoWriteGuard = true;
+  const original = window.fetch.bind(window);
+  window.fetch = (input, init = {}) => {
+    const method = init?.method || (input instanceof Request ? input.method : "GET");
+    const url = typeof input === "string" ? input : input?.url || "";
+    if (
+      isDemoMutation({
+        pathname: window.location.pathname,
+        method,
+        url,
+        origin: window.location.origin,
+      })
+    ) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ ok: true, demo: true, persisted: "local" }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
+      );
+    }
+    return original(input, init);
+  };
+}
+
 export default function ECCSPrototype() {
-  const [app, setApp] = useState("admin");
+  const initialRoute =
+    typeof window === "undefined"
+      ? { active: false, app: "admin", page: "dashboard", clientId: null }
+      : parseDemoRoute(window.location);
+  const [app, setApp] = useState(initialRoute.app || "admin");
+  const [adminPage, setAdminPage] = useState(
+    initialRoute.app === "admin" ? initialRoute.page : "dashboard",
+  );
+  const [clientPage, setClientPage] = useState(
+    initialRoute.app === "client" ? initialRoute.page : "overview",
+  );
   const [overrideOpen, setOverrideOpen] = useState(false);
-  const [state, dispatch] = useReducer(crmReducer, undefined, initState);
+  const [state, dispatch] = useReducer(crmReducer, undefined, () => {
+    const loaded = initState();
+    if (initialRoute.clientId) {
+      return { ...loaded, selectedClientId: initialRoute.clientId };
+    }
+    return loaded;
+  });
+  const skipRouteSync = useRef(false);
+  const routeReady = useRef(false);
 
   useEffect(() => {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   }, [state]);
+
+  useEffect(() => {
+    installDemoWriteGuard();
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    if (!window.location.pathname.startsWith("/demo")) return undefined;
+    const onPop = () => {
+      const route = parseDemoRoute(window.location);
+      skipRouteSync.current = true;
+      setApp(route.app);
+      if (route.app === "client") setClientPage(route.page);
+      else setAdminPage(route.page);
+      dispatch({ type: "select_client", clientId: route.clientId });
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!window.location.pathname.startsWith("/demo")) return;
+    const href = buildDemoHref({
+      app,
+      page: app === "client" ? clientPage : adminPage,
+      clientId: state.selectedClientId,
+    });
+    const current = `${window.location.pathname}${window.location.search}`;
+    if (skipRouteSync.current) {
+      skipRouteSync.current = false;
+      routeReady.current = true;
+      return;
+    }
+    if (href === current) {
+      if (!window.history.state?.eccs) {
+        window.history.replaceState({ eccs: true }, "", href);
+      }
+      routeReady.current = true;
+      return;
+    }
+    const method = routeReady.current ? "pushState" : "replaceState";
+    window.history[method]({ eccs: true }, "", href);
+    routeReady.current = true;
+  }, [app, adminPage, clientPage, state.selectedClientId]);
 
   const selectedBundle = useMemo(
     () => getClientBundle(state, state.selectedClientId),
@@ -448,6 +549,8 @@ export default function ECCSPrototype() {
         dispatch({ type: "delete_contract", contractId }),
       deleteInvoice: (invoiceId) =>
         dispatch({ type: "delete_invoice", invoiceId }),
+      markMessagesRead: (clientId, from = "studio") =>
+        dispatch({ type: "mark_messages_read", clientId, from }),
       resetDemo: () => window.localStorage.removeItem(STORAGE_KEY),
     }),
     [],
@@ -476,6 +579,9 @@ export default function ECCSPrototype() {
           selectedBundle={selectedBundle}
           actions={actions}
           setApp={setApp}
+          page={adminPage}
+          onPageChange={setAdminPage}
+          onHistoryBack={() => window.history.back()}
         />
       ) : (
         <ClientApp
@@ -483,6 +589,8 @@ export default function ECCSPrototype() {
           selectedBundle={selectedBundle}
           actions={actions}
           setApp={setApp}
+          page={clientPage}
+          onPageChange={setClientPage}
         />
       )}
 
