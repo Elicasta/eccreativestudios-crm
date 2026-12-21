@@ -140,6 +140,17 @@ describe("demo routes", () => {
       clientId: "client_sarah",
     });
     expect(parseDemoRoute(new URL("http://localhost/login")).active).toBe(false);
+    expect(
+      buildDemoHref({
+        app: "admin",
+        page: "pipeline",
+        workspace: "story",
+        clientId: "client_thomas",
+      }),
+    ).toBe("/demo/pipeline?workspace=story&client=client_thomas");
+    expect(
+      parseDemoRoute(new URL("http://localhost/demo?workspace=all")),
+    ).toMatchObject({ workspace: "all", page: "dashboard" });
   });
 
   it("blocks demo mutations and leaves reads alone", () => {

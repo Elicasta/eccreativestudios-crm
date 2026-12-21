@@ -9,7 +9,12 @@ The repo has two surfaces:
 - **Production workspace** (`/`, `src/features/platform/`) — Supabase-backed staff CRM. Stays closed until env is configured. Not the screen where the demo issues below were observed.
 - **Local prototype** (`/demo`, `src/features/eccs/`) — the high-fidelity admin CRM and client portal. Records live in a reducer and `localStorage` (`eccs-crm-v8`). This is the surface changed in this pass.
 
-There is **no multi-business switcher** in this checkout. Admin vs client portal is `TopSwitcher`. Studio identity (name, Miami location, address, phone) now lives on `studioSettings` so a later EC Creative Studios / The Story Room / All Businesses switcher can swap that object without hardcoding a city into contracts. Do not collapse the quote → contract → deposit → project → portal → gallery gates. Forward pipeline moves go through `force_stage`, which creates the missing records in order.
+Business switching lives in two places, both from `origin/feat/frost-workspace-foundation` (`b5a27e68`) and kept on this branch:
+
+- **Production CRM** (`src/lib/workspaces.js`, `WorkspacePicker`): staff memberships choose EC Creative Studios, The Story Room, or the owner-only All Businesses overview. `?workspace=` is checked on the server. All Businesses is navigation, not a write scope. Settings and contact links keep the workspace id.
+- **Demo** (`src/features/eccs/lib/demo-workspaces.js`): the same three choices, each with its own `localStorage` key (`eccs-crm-v8:eccs` and `eccs-crm-v8:story`). The Story Room demo is a separate synthetic wedding-story record set. It does not share clients with EC Creative Studios.
+
+Studio identity (name, Miami location, address, phone) lives on `studioSettings` and is set per workspace. Do not collapse the quote → contract → deposit → project → portal → gallery gates. Forward pipeline moves go through `force_stage`, which creates the missing records in order.
 
 Booking gates that must keep working:
 
@@ -87,16 +92,26 @@ Admin mobile bottom bar is Dashboard, Pipeline, Calendar, Messages, More. More o
 
 ## Verification
 
-- `npm test` — 25 tests, including `tests/domain/demo-pass.test.js` (labels, Miami fixtures, relative dates, delete guards, inquiry partition, demo routes, mutation guard).
+- `npm test` — 35 tests after the FROST merge, including demo routes, workspace isolation, Miami studio identity for both businesses, delete guards, and the mutation guard.
 - `npm run diagnostics` — passed.
 - `npm run build` — Next.js 15 production build passed, including its lint and type check. `/demo` and `/demo/[...slug]` both emit.
 
 Not covered by an automated browser pass in this run: drag-and-drop hit targets, the confirm dialogs, and the phone bottom bar. The logic those screens call is covered by the reducer and route tests.
 
+## FROST integration (2026-12-21)
+
+Merged `origin/feat/frost-workspace-foundation` into `cursor/demo-ux-pass-eb7e` so pull request #1 carries both the workspace foundation and the demo UX pass.
+
+- The demo bar has a Business select: EC Creative Studios, The Story Room, and All Businesses. The choice is in the URL (`?workspace=story` or `?workspace=all`) along with the section and selected client, so refresh and Back/Forward keep the business.
+- Preview deployments still answer non-GET requests with `405 Preview is read-only on the server`. The browser guard from the earlier pass stops `/demo` from sending those requests. Deep links under `/demo/` are allowed through the preview middleware; other app routes stay closed there.
+- EC Creative Studios keeps the Miami photography fixtures. The Story Room uses its own catalog, venue, and headline (“Every guest has a story.”) with `businessName: "The Story Room"` and Miami as the city and address. A scrub removes Dallas, Plano, and 214-area leftovers from either workspace copy.
+- All Businesses is an overview of the two demo workspaces. It does not mix their records.
+- Production workspace selection, settings redirects, and the contact-profile back link from the FROST commit are unchanged.
+
 ## Backlog
 
-1. **Business switcher.** Add EC Creative Studios / The Story Room / All Businesses on top of `studioSettings` without forking the reducer. This checkout does not have that UI yet.
-2. **Production URL sync.** The Supabase workspace (`ProductionWorkspace`) still keeps its view in component state. Mirror the demo path scheme only if that shell should deep-link the same way.
+1. **Production view URLs.** The Supabase workspace keeps its section in component state. `?workspace=` already selects the business. Section deep links are still demo-only.
+2. **Story Room copy approval.** The Story Room catalog and “Jordan & Avery (Demo)” record are illustrative, as noted in `docs/FROST-WORKSPACES.md`. Replace them when the real offering is approved.
 3. **Backward pipeline moves.** Drag is forward-only so the gates stay intact. A reverse move needs an explicit unwind (void signature, refund, unschedule) rather than deleting history.
 4. **Follow-up fixture.** Add one real `follow_up` inquiry if the empty Follow-up chip should be visible in the demo story.
 5. **Server push.** When Supabase auth exists, send `/api/push/subscribe` only from the production workspace, with `organizationId` in the body. The demo guard should stay.
