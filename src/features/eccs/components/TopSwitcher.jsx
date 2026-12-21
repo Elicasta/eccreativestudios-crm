@@ -1,11 +1,38 @@
 import React from "react";
 import { C } from "../lib/brand";
+import { DEMO_WORKSPACES } from "../lib/demo-workspaces";
+
+export function BusinessSelect({ workspace = "eccs", onWorkspace }) {
+  return (
+    <label className="flex items-center gap-2 text-[10px] uppercase tracking-[0.18em] text-[#bda796]">
+      Business
+      <select
+        aria-label="Business workspace"
+        value={workspace}
+        onChange={(event) => onWorkspace?.(event.target.value)}
+        className="rounded-full bg-white px-3 py-1.5 text-xs font-medium normal-case tracking-normal"
+        style={{ color: C.ink }}
+      >
+        {DEMO_WORKSPACES.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.name}
+          </option>
+        ))}
+        <option value="all">All Businesses</option>
+      </select>
+    </label>
+  );
+}
 
 export default function TopSwitcher({
+  brand = "EC Creative Studios",
+  workspace = "eccs",
+  onWorkspace,
   app,
   setApp,
   stageLabel,
   onManualOverride,
+  showModes = true,
 }) {
   return (
     <div
@@ -14,16 +41,17 @@ export default function TopSwitcher({
     >
       <div className="flex items-center gap-3 min-w-0">
         <span className="ecc-display text-white text-base sm:text-lg whitespace-nowrap">
-          <span className="sm:hidden">EC Studios</span>
-          <span className="hidden sm:inline">EC Creative Studios</span>
+          {brand}
         </span>
         <span
-          className="hidden sm:inline text-xs ecc-body"
+          className="hidden lg:inline text-xs ecc-body"
           style={{ color: C.taupe }}
         >
-          local crm demo · selected pipeline stage: {stageLabel}
+          Demo · saved on this device · {stageLabel}
         </span>
       </div>
+      <BusinessSelect workspace={workspace} onWorkspace={onWorkspace} />
+      {showModes ? (
       <div
         className="flex items-center gap-1 rounded-full p-0.5"
         style={{ background: "rgba(255,255,255,0.1)" }}
@@ -52,6 +80,7 @@ export default function TopSwitcher({
           </button>
         )}
       </div>
+      ) : null}
     </div>
   );
 }

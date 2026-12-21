@@ -16,7 +16,8 @@ import {
 } from "lucide-react";
 
 import FileUploader from "@/features/platform/FileUploader";
-import { requireUser } from "@/lib/supabase/auth";
+import { workspaceHref, STAFF_ROLES } from "@/lib/workspaces";
+import { requireOrganizationMembership, requireUser } from "@/lib/supabase/auth";
 
 import {
   addInternalNote,
@@ -100,6 +101,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
     .maybeSingle();
   if (!contact?.organizations) notFound();
   const orgId = contact.organization_id;
+  await requireOrganizationMembership(orgId, STAFF_ROLES);
   const [
     opportunities,
     stages,
@@ -241,7 +243,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
       <style>{`.staff-field{display:block;width:100%;margin-top:.45rem;border:1px solid ${C.line};border-radius:.75rem;padding:.65rem .75rem;outline:none}.staff-field:focus{box-shadow:0 0 0 2px #9caf9e}`}</style>
       <div className="max-w-7xl mx-auto">
         <Link
-          href="/"
+          href={workspaceHref("/",orgId)}
           className="inline-flex items-center gap-2 text-sm"
           style={{ color: C.muted }}
         >
@@ -258,6 +260,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
         ) : null}
         <header className="mt-7 flex flex-col sm:flex-row sm:items-end justify-between gap-5">
           <div>
+            <p className="mb-2 text-xs uppercase tracking-widest" style={{color:C.muted}}>{contact.organizations.name} · Client profile</p>
             <div className="flex items-center gap-3">
               <span
                 className="h-12 w-12 rounded-full grid place-items-center font-semibold"
@@ -670,7 +673,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
           </div>
           <aside className="space-y-5">
             <Panel title="Client portal" icon={ShieldCheck}>
-              {portal.data ? (
+              {portal.data?.status === "active" ? (
                 <div>
                   <p
                     className="text-sm flex items-center gap-2"

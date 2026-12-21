@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 
 import { getServerEnv } from "@/lib/env";
+import { resolveWorkspace, workspaceHref } from "@/lib/workspaces";
+import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/supabase/auth";
 
 import {
@@ -67,16 +69,18 @@ function Connected({ value, label }) {
 export default async function SettingsPage({ searchParams }) {
   const query = await searchParams;
   const { supabase, user } = await requireUser();
-  const { data: membership } = await supabase
+  const { data: memberships, error: membershipError } = await supabase
     .from("organization_members")
     .select(
       "organization_id,role,organizations(id,name,slug,timezone,currency,sender_name,sender_email)",
     )
     .eq("user_id", user.id)
     .eq("status", "active")
-    .limit(1)
-    .maybeSingle();
-  if (!membership?.organizations) return null;
+    .order("created_at");
+  if (membershipError) throw new Error("Unable to load workspaces.");
+  const selected = resolveWorkspace(memberships || [],query?.workspace);
+  if (selected.kind !== "single") notFound();
+  const membership = selected.membership;
   const org = membership.organizations;
   const orgId = org.id;
   const [members, services, templates, forms, automations] = await Promise.all([
@@ -117,7 +121,7 @@ export default async function SettingsPage({ searchParams }) {
       <style>{`.settings-field{display:block;width:100%;margin-top:.45rem;border:1px solid ${C.line};border-radius:.75rem;padding:.68rem .78rem;outline:none}.settings-field:focus{box-shadow:0 0 0 2px #9caf9e}`}</style>
       <div className="max-w-6xl mx-auto">
         <Link
-          href="/"
+          href={workspaceHref("/",orgId)}
           className="inline-flex items-center gap-2 text-sm"
           style={{ color: C.muted }}
         >
@@ -131,7 +135,7 @@ export default async function SettingsPage({ searchParams }) {
           >
             Workspace administration
           </p>
-          <h1 className="mt-2 text-4xl font-semibold">Settings</h1>
+          <h1 className="mt-2 text-4xl font-semibold">{org.name} settings</h1>
           <p className="mt-3" style={{ color: C.muted }}>
             Business identity, team access, client forms, and workflow
             automation.

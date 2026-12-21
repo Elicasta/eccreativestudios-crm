@@ -47,7 +47,7 @@ export async function createLead(formData) {
     !Number.isFinite(input.value) ||
     input.value < 0
   ) {
-    redirect("/?error=Check+the+lead+details+and+try+again.");
+    redirect(`/?workspace=${encodeURIComponent(input.organizationId)}&error=Check+the+lead+details+and+try+again.`);
   }
   const { supabase } = await requireOrganizationMembership(
     input.organizationId,
@@ -63,7 +63,7 @@ export async function createLead(formData) {
     estimated_value: input.value,
     source_slug: input.source || null,
   });
-  if (error) redirect(`/?error=${encodeURIComponent(error.message)}`);
+  if (error) redirect(`/?workspace=${encodeURIComponent(input.organizationId)}&error=${encodeURIComponent(error.message)}`);
   revalidatePath("/");
 }
 

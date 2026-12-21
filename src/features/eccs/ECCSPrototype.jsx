@@ -1,7 +1,9 @@
 "use client";
 
-import React, { useEffect, useMemo, useReducer, useState } from "react";
+import React, { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { C } from "./lib/brand";
+import { buildDemoHref, isDemoMutation, parseDemoRoute } from "./lib/demo-route";
+import { DEFAULT_STUDIO_SETTINGS } from "./lib/studio";
 import {
   createInitialState,
   crmReducer,
@@ -15,7 +17,11 @@ import ManualOverride from "./components/ManualOverride";
 import AdminApp from "./admin/AdminApp";
 import ClientApp from "./client/ClientApp";
 
-const STORAGE_KEY = "eccs-crm-v7";
+import {
+  DEMO_WORKSPACES,
+  createDemoWorkspace,
+  demoStorageKey,
+} from "./lib/demo-workspaces";
 
 const PUSH_SENT_KEY = "eccs-crm-push-sent-v1";
 const PUSH_BOOTSTRAP_KEY = "eccs-crm-push-bootstrapped-v1";
@@ -212,11 +218,11 @@ function PushNotificationBridge({ state }) {
   return null;
 }
 
-function initState() {
-  const fresh = createInitialState();
+function initState(workspace) {
+  const fresh = createDemoWorkspace(createInitialState(),workspace);
   if (typeof window === "undefined") return fresh;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(demoStorageKey(workspace));
     if (!raw) return fresh;
     const stored = JSON.parse(raw);
     return {
@@ -259,6 +265,11 @@ function initState() {
         : fresh.portalDefaults,
       calendarConnections:
         stored.calendarConnections || fresh.calendarConnections,
+      studioSettings: {
+        ...DEFAULT_STUDIO_SETTINGS,
+        ...(fresh.studioSettings || {}),
+        ...(stored.studioSettings || {}),
+      },
       notificationSettings: normalizeNotificationSettings(
         stored.notificationSettings || fresh.notificationSettings,
       ),
@@ -282,14 +293,243 @@ function initState() {
   }
 }
 
+function installDemoWriteGuard() {
+  if (typeof window === "undefined" || window.__eccsDemoWriteGuard) return;
+  const pathname = window.location.pathname;
+  if (!(pathname === "/demo" || pathname.startsWith("/demo/"))) return;
+  window.__eccsDemoWriteGuard = true;
+  const original = window.fetch.bind(window);
+  window.fetch = (input, init = {}) => {
+    const method = init?.method || (input instanceof Request ? input.method : "GET");
+    const url = typeof input === "string" ? input : input?.url || "";
+    if (
+      isDemoMutation({
+        pathname: window.location.pathname,
+        method,
+        url,
+        origin: window.location.origin,
+      })
+    ) {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ ok: true, demo: true, persisted: "local" }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
+      );
+    }
+    return original(input, init);
+  };
+}
+
+function readRoute() {
+  if (typeof window === "undefined") {
+    return {
+      active: false,
+      app: "admin",
+      page: "dashboard",
+      clientId: null,
+      workspace: "eccs",
+    };
+  }
+  return parseDemoRoute(window.location);
+}
+
+function AllBusinesses({ onWorkspace }) {
+  return (
+    <div className="ecc-body min-h-screen" style={{ background: C.bg }}>
+      <FontLoad />
+      <TopSwitcher
+        brand="All Businesses"
+        workspace="all"
+        onWorkspace={onWorkspace}
+        stageLabel="Overview"
+        showModes={false}
+      />
+      <main className="px-4 py-8 sm:px-8 max-w-5xl mx-auto">
+        <p
+          className="text-[10px] uppercase tracking-[0.3em]"
+          style={{ color: C.taupe }}
+        >
+          FROST
+        </p>
+        <h1 className="ecc-display text-4xl mt-2" style={{ color: C.ink }}>
+          All Businesses
+        </h1>
+        <p className="text-sm mt-3 max-w-xl" style={{ color: C.charcoal }}>
+          This is an overview, not a shared inbox. Each business keeps its own
+          demo records on this device.
+        </p>
+        <div className="mt-6 grid sm:grid-cols-2 gap-4">
+          {DEMO_WORKSPACES.map((item) => {
+            const snapshot = initState(item.id);
+            const place =
+              snapshot.studioSettings?.studioLocation || "Miami, FL";
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onWorkspace(item.id)}
+                className="rounded-2xl bg-white p-6 text-left"
+                style={{ border: `1px solid ${C.line}` }}
+              >
+                <h2 className="ecc-display text-3xl" style={{ color: C.ink }}>
+                  {item.name}
+                </h2>
+                <p className="text-sm mt-2" style={{ color: C.charcoal }}>
+                  {place}
+                </p>
+                <p className="text-sm mt-3" style={{ color: C.ink }}>
+                  {snapshot.clients.length} clients · {snapshot.inquiries.length}{" "}
+                  inquiries
+                </p>
+                <p className="text-sm mt-4 font-medium" style={{ color: C.forest }}>
+                  Open workspace →
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </main>
+    </div>
+  );
+}
+
 export default function ECCSPrototype() {
-  const [app, setApp] = useState("admin");
-  const [overrideOpen, setOverrideOpen] = useState(false);
-  const [state, dispatch] = useReducer(crmReducer, undefined, initState);
+  const initialRoute = readRoute();
+  const [workspace, setWorkspace] = useState(initialRoute.workspace || "eccs");
+
+  const onWorkspace = (next) => {
+    if (!next || next === workspace) return;
+    if (typeof window !== "undefined") window.__eccsHistoryMode = "push";
+    setWorkspace(next);
+  };
 
   useEffect(() => {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  }, [state]);
+    if (typeof window === "undefined") return undefined;
+    const onPop = () => {
+      const route = parseDemoRoute(window.location);
+      window.__eccsHistoryMode = "replace";
+      setWorkspace(route.workspace || "eccs");
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!window.location.pathname.startsWith("/demo")) return;
+    if (workspace !== "all") return;
+    const href = buildDemoHref({ workspace: "all" });
+    const current = `${window.location.pathname}${window.location.search}`;
+    if (href === current) return;
+    const method =
+      window.__eccsHistoryMode === "push" ? "pushState" : "replaceState";
+    window.__eccsHistoryMode = "replace";
+    window.history[method]({ eccs: true }, "", href);
+  }, [workspace]);
+
+  if (workspace === "all") {
+    return <AllBusinesses onWorkspace={onWorkspace} />;
+  }
+
+  return (
+    <WorkspaceDemo
+      key={workspace}
+      workspace={workspace}
+      onWorkspace={onWorkspace}
+    />
+  );
+}
+
+function WorkspaceDemo({ workspace, onWorkspace }) {
+  const initialRoute = readRoute();
+  const [app, setApp] = useState(
+    initialRoute.workspace === workspace ? initialRoute.app : "admin",
+  );
+  const [adminPage, setAdminPage] = useState(
+    initialRoute.workspace === workspace && initialRoute.app === "admin"
+      ? initialRoute.page
+      : "dashboard",
+  );
+  const [clientPage, setClientPage] = useState(
+    initialRoute.workspace === workspace && initialRoute.app === "client"
+      ? initialRoute.page
+      : "overview",
+  );
+  const [overrideOpen, setOverrideOpen] = useState(false);
+  const [state, dispatch] = useReducer(crmReducer, workspace, (id) => {
+    const loaded = initState(id);
+    const route = readRoute();
+    const clientExists = loaded.clients?.some(
+      (client) => client.id === route.clientId,
+    );
+    if (route.workspace === id && clientExists) {
+      return { ...loaded, selectedClientId: route.clientId };
+    }
+    return loaded;
+  });
+  const skipRouteSync = useRef(false);
+  const routeReady = useRef(false);
+
+  useEffect(() => {
+    try { window.localStorage.setItem(demoStorageKey(workspace), JSON.stringify(state)); } catch {}
+  }, [state, workspace]);
+
+  useEffect(() => {
+    installDemoWriteGuard();
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    if (!window.location.pathname.startsWith("/demo")) return undefined;
+    const onPop = () => {
+      const route = parseDemoRoute(window.location);
+      if ((route.workspace || "eccs") !== workspace) return;
+      skipRouteSync.current = true;
+      setApp(route.app);
+      if (route.app === "client") setClientPage(route.page);
+      else setAdminPage(route.page);
+      dispatch({ type: "select_client", clientId: route.clientId });
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [workspace]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!window.location.pathname.startsWith("/demo")) return;
+    const href = buildDemoHref({
+      app,
+      page: app === "client" ? clientPage : adminPage,
+      clientId: state.selectedClientId,
+      workspace,
+    });
+    const current = `${window.location.pathname}${window.location.search}`;
+    if (skipRouteSync.current) {
+      skipRouteSync.current = false;
+      routeReady.current = true;
+      window.__eccsHistoryMode = "replace";
+      return;
+    }
+    if (href === current) {
+      if (!window.history.state?.eccs) {
+        window.history.replaceState({ eccs: true }, "", href);
+      }
+      routeReady.current = true;
+      window.__eccsHistoryMode = "replace";
+      return;
+    }
+    const method =
+      routeReady.current || window.__eccsHistoryMode === "push"
+        ? "pushState"
+        : "replaceState";
+    window.__eccsHistoryMode = "replace";
+    window.history[method]({ eccs: true }, "", href);
+    routeReady.current = true;
+  }, [app, adminPage, clientPage, state.selectedClientId, workspace]);
 
   const selectedBundle = useMemo(
     () => getClientBundle(state, state.selectedClientId),
@@ -448,9 +688,14 @@ export default function ECCSPrototype() {
         dispatch({ type: "delete_contract", contractId }),
       deleteInvoice: (invoiceId) =>
         dispatch({ type: "delete_invoice", invoiceId }),
-      resetDemo: () => window.localStorage.removeItem(STORAGE_KEY),
+      markMessagesRead: (clientId, from = "studio") =>
+        dispatch({ type: "mark_messages_read", clientId, from }),
+      resetDemo: () => {
+        window.localStorage.removeItem(demoStorageKey(workspace));
+        window.location.reload();
+      },
     }),
-    [],
+    [workspace],
   );
 
   return (
@@ -458,6 +703,9 @@ export default function ECCSPrototype() {
       <FontLoad />
       <PushNotificationBridge state={state} />
       <TopSwitcher
+        brand={DEMO_WORKSPACES.find((item) => item.id === workspace)?.name}
+        workspace={workspace}
+        onWorkspace={onWorkspace}
         app={app}
         setApp={setApp}
         stageLabel={
@@ -476,14 +724,35 @@ export default function ECCSPrototype() {
           selectedBundle={selectedBundle}
           actions={actions}
           setApp={setApp}
+          page={adminPage}
+          onPageChange={setAdminPage}
+          onHistoryBack={() => window.history.back()}
         />
-      ) : (
+      ) : selectedBundle.client ? (
         <ClientApp
           state={state}
           selectedBundle={selectedBundle}
           actions={actions}
           setApp={setApp}
+          page={clientPage}
+          onPageChange={setClientPage}
         />
+      ) : (
+        <div className="p-10 text-center">
+          <p className="ecc-display text-3xl" style={{ color: C.ink }}>
+            No client selected
+          </p>
+          <p className="text-sm mt-2" style={{ color: C.charcoal }}>
+            Open the CRM and choose a client to preview their portal.
+          </p>
+          <button
+            className="mt-4 rounded-full px-4 py-2 text-sm text-white"
+            style={{ background: C.forest }}
+            onClick={() => setApp("admin")}
+          >
+            Back to CRM
+          </button>
+        </div>
       )}
 
       {app === "admin" ? (

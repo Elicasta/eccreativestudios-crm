@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { C } from "../lib/brand";
+import { formatStatus, statusTone } from "../lib/status";
 
 export const FontLoad = () => (
   <style>{`
@@ -75,36 +76,44 @@ export const Avatar = ({ name, size = 32 }) => {
   );
 };
 
-export const RowMenu = ({ options }) => {
+export const RowMenu = ({ options, label = "More actions" }) => {
   const [open, setOpen] = useState(false);
   return (
     <div className="relative">
       <button
+        type="button"
+        aria-label={label}
+        aria-expanded={open}
         onClick={(e) => {
           e.stopPropagation();
           setOpen((o) => !o);
         }}
         className="w-8 h-8 rounded-full flex items-center justify-center"
-        style={{ background: open ? C.cream : "transparent" }}
+        style={{ background: open ? C.cream : "transparent", border: `1px solid ${C.line}` }}
       >
         <MoreHorizontal size={16} color={C.charcoal} />
       </button>
       {open && (
         <div
-          className="absolute right-0 mt-1 z-20 w-48 rounded-xl shadow-lg py-1 ecc-body"
+          className="absolute right-0 mt-1 z-20 w-56 rounded-xl shadow-lg py-1 ecc-body"
           style={{ background: "#fff", border: `1px solid ${C.line}` }}
           onMouseLeave={() => setOpen(false)}
         >
           {options.map((o, i) => (
             <button
               key={i}
+              type="button"
+              disabled={o.disabled}
               onClick={(e) => {
                 e.stopPropagation();
+                if (o.disabled) return;
                 o.onClick && o.onClick();
                 setOpen(false);
               }}
-              className="w-full text-left px-3 py-2 text-sm"
-              style={{ color: o.danger ? C.red : C.ink }}
+              className="w-full text-left px-3 py-2 text-sm disabled:cursor-not-allowed"
+              style={{
+                color: o.disabled ? C.taupe : o.danger ? C.red : C.ink,
+              }}
             >
               {o.label}
             </button>
@@ -114,6 +123,109 @@ export const RowMenu = ({ options }) => {
     </div>
   );
 };
+
+export function StatusBadge({ status, tone }) {
+  return <Pill tone={tone || statusTone(status)}>{formatStatus(status)}</Pill>;
+}
+
+export function ConfirmDialog({
+  open,
+  title,
+  body,
+  confirmLabel = "Confirm",
+  onConfirm,
+  onCancel,
+}) {
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (event) => {
+      if (event.key === "Escape") onCancel?.();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onCancel]);
+
+  if (!open) return null;
+  return (
+    <div
+      className="fixed inset-0 z-50 grid place-items-center px-4"
+      style={{ background: "rgba(44, 36, 32, 0.45)" }}
+      onClick={onCancel}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ecc-confirm-title"
+        className="w-full max-w-md rounded-3xl p-6"
+        style={{ background: "#fff", border: `1px solid ${C.line}` }}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <p id="ecc-confirm-title" className="ecc-display text-3xl" style={{ color: C.ink }}>
+          {title}
+        </p>
+        <p className="text-sm mt-3 leading-6" style={{ color: C.charcoal }}>
+          {body}
+        </p>
+        <div className="flex justify-end gap-2 mt-6">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="px-4 py-2 rounded-full text-sm"
+            style={{ border: `1px solid ${C.line}`, color: C.ink }}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="px-4 py-2 rounded-full text-sm font-medium text-white"
+            style={{ background: C.red }}
+          >
+            {confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function DestructiveMenu({
+  label = "Delete",
+  title,
+  body,
+  confirmLabel = "Delete",
+  disabled = false,
+  disabledReason = "This record can't be deleted",
+  onConfirm,
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <RowMenu
+        label="Record actions"
+        options={[
+          {
+            label: disabled ? disabledReason : label,
+            danger: !disabled,
+            disabled,
+            onClick: () => setOpen(true),
+          },
+        ]}
+      />
+      <ConfirmDialog
+        open={open}
+        title={title || label}
+        body={body}
+        confirmLabel={confirmLabel}
+        onCancel={() => setOpen(false)}
+        onConfirm={() => {
+          setOpen(false);
+          onConfirm?.();
+        }}
+      />
+    </>
+  );
+}
 
 export const Card = ({ children, className = "", style = {} }) => (
   <div
