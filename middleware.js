@@ -19,6 +19,14 @@ const PUBLIC_PREFIXES = [
 ];
 
 export async function middleware(request) {
+  // Isolated development preview: never connect to inherited studio credentials.
+  if (process.env.VERCEL_ENV === "preview") {
+    const path = request.nextUrl.pathname;
+    if (!["GET","HEAD"].includes(request.method)) return new NextResponse("Preview is read-only on the server",{status:405});
+    if (path === "/") return NextResponse.redirect(new URL("/demo",request.url));
+    if (path === "/demo" || path.startsWith("/_next/") || path.startsWith("/icons/") || path === "/manifest.webmanifest") return NextResponse.next();
+    return new NextResponse("Unavailable in the synthetic-data preview", {status:404});
+  }
   const portalUrl = process.env.NEXT_PUBLIC_PORTAL_URL;
   const portalHost = portalUrl ? new URL(portalUrl).host : null;
   const requestHost = request.headers.get("host");

@@ -5,6 +5,8 @@ import ProductionWorkspace from "@/features/platform/ProductionWorkspace";
 import { hasSupabaseEnv } from "@/lib/env";
 import { requireUser } from "@/lib/supabase/auth";
 
+import WorkspacePicker from "@/features/platform/WorkspacePicker";
+import { allowedWorkspaces, resolveWorkspace, workspaceHref } from "@/lib/workspaces";
 import { createOrganization } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -54,7 +56,7 @@ export default async function Page({ searchParams }) {
   if (!hasSupabaseEnv()) return <SetupRequired />;
   const params = await searchParams;
   const { supabase, user } = await requireUser();
-  const { data: memberships } = await supabase
+  const { data: memberships, error: membershipError } = await supabase
     .from("organization_members")
     .select(
       "organization_id, role, organizations(id, name, slug, currency, timezone)",
@@ -62,7 +64,12 @@ export default async function Page({ searchParams }) {
     .eq("user_id", user.id)
     .eq("status", "active")
     .order("created_at");
-  const membership = memberships?.[0];
+  if (membershipError) throw new Error("Unable to load workspaces.");
+  const workspaces = allowedWorkspaces(memberships || []);
+  const selection = resolveWorkspace(workspaces, params?.workspace);
+  if (selection.kind === "denied") redirect("/?error=Workspace+access+denied");
+  if (selection.kind === "all") return <main className="min-h-screen bg-[#F7F2E8] p-6 text-[#1F2A24]"><div className="mx-auto max-w-4xl"><p className="text-xs tracking-widest">FROST</p><h1 className="my-4 text-3xl font-semibold">All Businesses</h1><div className="max-w-sm"><WorkspacePicker memberships={workspaces} selected="all" /></div><div className="mt-6 grid gap-4 sm:grid-cols-2">{workspaces.map(m => <Link key={m.organization_id} href={workspaceHref("/",m.organization_id)} className="rounded-2xl border bg-white p-6"><h2 className="text-xl font-semibold">{m.organizations.name}</h2><p className="mt-2 text-sm">Open workspace →</p></Link>)}</div></div></main>;
+  const membership = selection.membership;
   if (!membership?.organizations) {
     const { data: portalMembership } = await supabase
       .from("client_portal_memberships")
@@ -202,6 +209,8 @@ export default async function Page({ searchParams }) {
 
   return (
     <ProductionWorkspace
+      key={orgId}
+      memberships={workspaces}
       organization={organization}
       role={membership.role}
       user={{ id: user.id, email: user.email }}

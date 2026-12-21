@@ -15,7 +15,7 @@ import ManualOverride from "./components/ManualOverride";
 import AdminApp from "./admin/AdminApp";
 import ClientApp from "./client/ClientApp";
 
-const STORAGE_KEY = "eccs-crm-v7";
+import { DEMO_WORKSPACES, demoStorageKey, createDemoWorkspace } from "./lib/demo-workspaces";
 
 const PUSH_SENT_KEY = "eccs-crm-push-sent-v1";
 const PUSH_BOOTSTRAP_KEY = "eccs-crm-push-bootstrapped-v1";
@@ -212,11 +212,11 @@ function PushNotificationBridge({ state }) {
   return null;
 }
 
-function initState() {
-  const fresh = createInitialState();
+function initState(workspace) {
+  const fresh = createDemoWorkspace(createInitialState(),workspace);
   if (typeof window === "undefined") return fresh;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(demoStorageKey(workspace));
     if (!raw) return fresh;
     const stored = JSON.parse(raw);
     return {
@@ -283,13 +283,17 @@ function initState() {
 }
 
 export default function ECCSPrototype() {
+  const [workspace,setWorkspace]=useState("eccs");
+  return <div><header className="bg-[#252628] text-white px-4 py-3 flex flex-wrap items-center gap-3 justify-between"><strong className="tracking-[.25em]">FROST</strong><label className="flex items-center gap-2 text-xs">Business<select aria-label="Business workspace" className="rounded-lg bg-white text-neutral-900 px-3 py-2 text-sm" value={workspace} onChange={e=>setWorkspace(e.target.value)}>{DEMO_WORKSPACES.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}<option value="all">All Businesses</option></select></label><span className="text-xs text-neutral-300">Demo · no real clients or transactions</span></header>{workspace === "all" ? <main className="min-h-screen bg-[#faf7f2] p-6"><h1 className="text-3xl font-semibold">All Businesses</h1><div className="mt-6 grid sm:grid-cols-2 gap-4">{DEMO_WORKSPACES.map(w=>{const state=initState(w.id); return <button key={w.id} onClick={()=>setWorkspace(w.id)} className="rounded-2xl border bg-white p-6 text-left"><h2 className="text-xl font-semibold">{w.name}</h2><p className="mt-3 text-sm">{state.clients.length} clients · {state.inquiries.length} inquiries</p><p className="mt-4 text-sm font-semibold">Open workspace →</p></button>})}</div></main> : <WorkspaceDemo key={workspace} workspace={workspace}/>}</div>;
+}
+function WorkspaceDemo({workspace}) {
   const [app, setApp] = useState("admin");
   const [overrideOpen, setOverrideOpen] = useState(false);
-  const [state, dispatch] = useReducer(crmReducer, undefined, initState);
+  const [state, dispatch] = useReducer(crmReducer, workspace, initState);
 
   useEffect(() => {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  }, [state]);
+    try { window.localStorage.setItem(demoStorageKey(workspace), JSON.stringify(state)); } catch {}
+  }, [state, workspace]);
 
   const selectedBundle = useMemo(
     () => getClientBundle(state, state.selectedClientId),
@@ -448,16 +452,17 @@ export default function ECCSPrototype() {
         dispatch({ type: "delete_contract", contractId }),
       deleteInvoice: (invoiceId) =>
         dispatch({ type: "delete_invoice", invoiceId }),
-      resetDemo: () => window.localStorage.removeItem(STORAGE_KEY),
+      resetDemo: () => { window.localStorage.removeItem(demoStorageKey(workspace)); window.location.reload(); },
     }),
-    [],
+    [workspace],
   );
 
   return (
     <div className="ecc-body min-h-screen" style={{ background: C.bg }}>
       <FontLoad />
-      <PushNotificationBridge state={state} />
+      {/* Preview never sends device notifications. */}
       <TopSwitcher
+        brand={DEMO_WORKSPACES.find(w=>w.id===workspace).name}
         app={app}
         setApp={setApp}
         stageLabel={
@@ -477,14 +482,14 @@ export default function ECCSPrototype() {
           actions={actions}
           setApp={setApp}
         />
-      ) : (
+      ) : selectedBundle.client ? (
         <ClientApp
           state={state}
           selectedBundle={selectedBundle}
           actions={actions}
           setApp={setApp}
         />
-      )}
+      ) : <div className="p-8 text-center"><p>Select a client in the CRM to view their portal.</p><button className="mt-4 rounded-full bg-neutral-800 text-white px-4 py-2" onClick={()=>setApp("admin")}>Back to CRM</button></div>}
 
       {app === "admin" ? (
         <ManualOverride

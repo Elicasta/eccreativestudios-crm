@@ -7,8 +7,8 @@ import { getServerEnv } from "@/lib/env";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { requireOrganizationMembership } from "@/lib/supabase/auth";
 
-function fail(message) {
-  redirect(`/settings?error=${encodeURIComponent(message)}`);
+function fail(message, organizationId) {
+  redirect(`/settings?workspace=${encodeURIComponent(organizationId)}&error=${encodeURIComponent(message)}`);
 }
 function refresh() {
   revalidatePath("/settings");
@@ -25,7 +25,7 @@ export async function updateBusiness(formData) {
     .trim()
     .toLowerCase();
   if (!name || !/^[A-Z]{3}$/.test(currency))
-    fail("Business settings are invalid.");
+    fail("Business settings are invalid.", organizationId);
   const { supabase } = await requireOrganizationMembership(organizationId, [
     "owner",
     "admin",
@@ -40,7 +40,7 @@ export async function updateBusiness(formData) {
       sender_email: senderEmail || null,
     })
     .eq("id", organizationId);
-  if (error) fail(error.message);
+  if (error) fail(error.message, organizationId);
   refresh();
 }
 
@@ -51,7 +51,7 @@ export async function inviteTeamMember(formData) {
     .toLowerCase();
   const role = String(formData.get("role") || "staff");
   if (!email || !["admin", "manager", "staff"].includes(role))
-    fail("Team invitation is invalid.");
+    fail("Team invitation is invalid.", organizationId);
   const { user } = await requireOrganizationMembership(organizationId, [
     "owner",
     "admin",
@@ -72,7 +72,7 @@ export async function inviteTeamMember(formData) {
       if ((listed.data?.users?.length || 0) < 1000) break;
     }
   }
-  if (!userId) fail(invited.error?.message || "Team invitation failed.");
+  if (!userId) fail(invited.error?.message || "Team invitation failed.", organizationId);
   const { error } = await admin.from("organization_members").upsert(
     {
       organization_id: organizationId,
@@ -85,7 +85,7 @@ export async function inviteTeamMember(formData) {
     },
     { onConflict: "organization_id,user_id" },
   );
-  if (error) fail(error.message);
+  if (error) fail(error.message, organizationId);
   refresh();
 }
 
@@ -95,7 +95,7 @@ export async function createService(formData) {
   const description = String(formData.get("description") || "").trim();
   const duration = Number(formData.get("duration") || 60);
   const price = Number(formData.get("price") || 0);
-  if (!name || duration <= 0 || price < 0) fail("Service details are invalid.");
+  if (!name || duration <= 0 || price < 0) fail("Service details are invalid.", organizationId);
   const { supabase } = await requireOrganizationMembership(organizationId, [
     "owner",
     "admin",
@@ -108,7 +108,7 @@ export async function createService(formData) {
     duration_minutes: duration,
     base_price: price,
   });
-  if (error) fail(error.message);
+  if (error) fail(error.message, organizationId);
   refresh();
 }
 
@@ -118,7 +118,7 @@ export async function createEmailTemplate(formData) {
   const subject = String(formData.get("subject") || "").trim();
   const body = String(formData.get("body") || "").trim();
   if (!name || !subject || !body)
-    fail("Template name, subject, and body are required.");
+    fail("Template name, subject, and body are required.", organizationId);
   const { supabase } = await requireOrganizationMembership(organizationId, [
     "owner",
     "admin",
@@ -132,7 +132,7 @@ export async function createEmailTemplate(formData) {
     body_text: body,
     body_html: html,
   });
-  if (error) fail(error.message);
+  if (error) fail(error.message, organizationId);
   refresh();
 }
 
@@ -158,7 +158,7 @@ export async function createQuestionnaire(formData) {
     form_slug: slug,
     question_labels: questions,
   });
-  if (error) fail(error.message);
+  if (error) fail(error.message, organizationId);
   refresh();
 }
 
@@ -182,7 +182,7 @@ export async function createAutomation(formData) {
     task_title: taskTitle,
     delay_minutes: delay,
   });
-  if (error) fail(error.message);
+  if (error) fail(error.message, organizationId);
   refresh();
 }
 
@@ -200,6 +200,6 @@ export async function toggleAutomation(formData) {
     .update({ enabled: enable, test_mode: !enable })
     .eq("organization_id", organizationId)
     .eq("id", automationId);
-  if (error) fail(error.message);
+  if (error) fail(error.message, organizationId);
   refresh();
 }

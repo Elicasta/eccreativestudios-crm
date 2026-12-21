@@ -2,6 +2,7 @@ import React from "react";
 import { C } from "../lib/brand";
 
 export default function TopSwitcher({
+  brand = "EC Creative Studios",
   app,
   setApp,
   stageLabel,
@@ -14,14 +15,13 @@ export default function TopSwitcher({
     >
       <div className="flex items-center gap-3 min-w-0">
         <span className="ecc-display text-white text-base sm:text-lg whitespace-nowrap">
-          <span className="sm:hidden">EC Studios</span>
-          <span className="hidden sm:inline">EC Creative Studios</span>
+          {brand}
         </span>
         <span
           className="hidden sm:inline text-xs ecc-body"
           style={{ color: C.taupe }}
         >
-          local crm demo · selected pipeline stage: {stageLabel}
+          Selected pipeline stage: {stageLabel}
         </span>
       </div>
       <div

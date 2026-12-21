@@ -28,6 +28,8 @@ import {
   moveOpportunity,
   updateTaskStatus,
 } from "@/app/actions";
+import WorkspacePicker from "./WorkspacePicker";
+import { workspaceHref } from "@/lib/workspaces";
 import { signOut } from "@/app/login/actions";
 
 const COLORS = {
@@ -270,6 +272,7 @@ function LeadModal({ organization, sources, onClose }) {
 
 export default function ProductionWorkspace({
   organization,
+  memberships,
   role,
   user,
   data,
@@ -384,9 +387,9 @@ export default function ProductionWorkspace({
             className="text-[10px] uppercase tracking-[0.28em]"
             style={{ color: COLORS.muted }}
           >
-            EC Creative Studios
+            FROST
           </p>
-          <p className="mt-2 font-semibold truncate">{organization.name}</p>
+          <WorkspacePicker memberships={memberships} selected={organization.id} />
         </div>
         <nav className="space-y-1">{nav}</nav>
         <div
@@ -394,7 +397,7 @@ export default function ProductionWorkspace({
           style={{ borderTop: `1px solid ${COLORS.line}` }}
         >
           <Link
-            href="/settings"
+            href={workspaceHref("/settings",organization.id)}
             className="w-full flex items-center gap-3 px-3 py-2.5 text-sm"
             style={{ color: COLORS.muted }}
           >
@@ -423,14 +426,14 @@ export default function ProductionWorkspace({
           />
           <aside className="absolute inset-y-0 left-0 w-72 p-5 bg-white">
             <div className="flex justify-between items-center mb-8">
-              <p className="font-semibold">{organization.name}</p>
+              <div className="flex-1 min-w-0 mr-3"><WorkspacePicker memberships={memberships} selected={organization.id} /></div>
               <button onClick={() => setMobileOpen(false)} aria-label="Close">
                 <X />
               </button>
             </div>
             {nav}
             <Link
-              href="/settings"
+              href={workspaceHref("/settings",organization.id)}
               className="mt-3 w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium"
               style={{ color: COLORS.muted }}
             >
