@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {documents,createAcceptedSnapshot} from "./model.mjs";
-import {newWorkflow,workflowCommand,transferPayload,paymentRouteForSlug} from "./workflow.mjs";
+import {newWorkflow,workflowCommand,transferPayload,paymentRouteForSlug,collectionChannelsForSlug} from "./workflow.mjs";
 const start=brand=>newWorkflow(brand,documents[brand].number,createAcceptedSnapshot(documents[brand],brand==="eccs"?"luxe":"heirloom",[]));
 const actor=(brand,role)=>({id:role,role,brand});
 const run=(s,type,role,fields={},id=type)=>workflowCommand(s,{id,type,...fields},actor(s.brand,role));
@@ -12,4 +12,6 @@ describe("business document workflow",()=>{
  it("deduplicates commands and detects conflicting replays",()=>{const s=start("story");const a=run(s,"approve","owner");expect(run(a,"approve","owner")).toBe(a);expect(()=>run(a,"approve","admin")).toThrow()});
  it("records verified partial payments once and refuses agent or wrong-provider claims",()=>{let s=run(start("story"),"approve","owner");const p={provider:"native",currency:"USD",reference:"DEMO-RECEIPT-1",amount:43500};expect(()=>run(s,"record_payment","agent",p)).toThrow();expect(()=>run(s,"record_payment","verifier",{...p,provider:"pixieset"})).toThrow();s=run(s,"record_payment","verifier",p);expect(s.status).toBe("partially_paid");expect(run(s,"record_payment","verifier",p)).toBe(s);expect(()=>run(s,"record_payment","verifier",p,"another")).toThrow();expect(()=>run(s,"record_payment","verifier",{...p,reference:"DEMO-RECEIPT-2",amount:145000},"two")).toThrow();s=run(s,"record_payment","verifier",{...p,reference:"DEMO-RECEIPT-2",amount:101500},"two");expect(s.status).toBe("paid");expect(s.amountPaid).toBe(145000);expect(s.events).toHaveLength(3)});
  it("maps known organizations and does not guess unknown routes",()=>{expect(paymentRouteForSlug("ec-creative-studios")).toBe("pixieset");expect(paymentRouteForSlug("the-story-room")).toBe("native");expect(paymentRouteForSlug("unknown")).toBe(null)});
+ it("lets a client report Zelle without marking the invoice paid, and refuses agent verification",()=>{let s=run(start("story"),"approve","owner");s=workflowCommand(s,{id:"zelle-report",type:"report_zelle",amount:43500},{id:"client",role:"client",brand:"story"});expect(s.status).toBe("open");expect(s.amountPaid).toBe(0);expect(()=>workflowCommand(s,{id:"zelle-verify",type:"verify_zelle",amount:43500,reference:"DEMO-ZELLE-1"},{id:"agent",role:"agent",brand:"story"})).toThrow();s=workflowCommand(s,{id:"zelle-verify",type:"verify_zelle",amount:43500,reference:"DEMO-ZELLE-1"},{id:"owner",role:"owner",brand:"story"});expect(s.status).toBe("partially_paid");expect(s.amountPaid).toBe(43500)});
+ it("keeps Story Room collection on Stripe and Zelle",()=>{expect(collectionChannelsForSlug("the-story-room")).toEqual(["stripe","zelle"]);expect(collectionChannelsForSlug("ec-creative-studios")).toEqual(["stripe","zelle","pixieset"])});
 });

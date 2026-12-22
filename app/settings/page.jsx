@@ -27,6 +27,7 @@ import {
   inviteTeamMember,
   toggleAutomation,
   updateBusiness,
+  saveZelleSettings,
 } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -108,6 +109,7 @@ export default async function SettingsPage({ searchParams }) {
       .order("name"),
   ]);
   const {data:catalog,error:catalogError}=isDocumentStaging()?await supabase.from("packages").select("id,name,description,price,details,is_active").eq("organization_id",orgId).order("name"):{data:[]};
+  const {data:paymentSettings}=isDocumentStaging()?await supabase.from("studio_payment_settings").select("zelle_recipient_name,zelle_recipient_handle,zelle_instructions,zelle_verified,zelle_enabled").eq("organization_id",orgId).maybeSingle():{data:null};
   const env = getServerEnv();
   return (
     <main
@@ -146,6 +148,17 @@ export default async function SettingsPage({ searchParams }) {
             {query.error}
           </div>
         ) : null}
+        {isDocumentStaging()&&["owner","admin"].includes(membership.role)&&<div className="mt-8"><Panel title="Zelle recipient" icon={ShieldCheck}>
+          <p className="text-sm mb-4">Each business stores its own verified Zelle recipient. Clients can report a payment, but only an owner or admin can apply it after checking the bank transaction.</p>
+          <form action={saveZelleSettings} className="grid sm:grid-cols-2 gap-4">
+            <input type="hidden" name="organizationId" value={orgId}/>
+            <label className="text-xs font-medium">Recipient name<input className="settings-field" name="recipientName" required defaultValue={paymentSettings?.zelle_recipient_name||""}/></label>
+            <label className="text-xs font-medium">Zelle email or phone<input className="settings-field" name="recipientHandle" required defaultValue={paymentSettings?.zelle_recipient_handle||""}/></label>
+            <label className="text-xs font-medium sm:col-span-2">Payment instructions<textarea className="settings-field" name="instructions" rows={3} defaultValue={paymentSettings?.zelle_instructions||""}/></label>
+            <label className="text-xs sm:col-span-2"><input type="checkbox" name="verified" defaultChecked={paymentSettings?.zelle_verified}/> I verified this recipient belongs to this business</label>
+            <button className="sm:col-span-2 rounded-full py-2.5 text-sm font-semibold text-white" style={{background:C.ink}}>Save Zelle recipient</button>
+          </form>
+        </Panel></div>}
         {isDocumentStaging()&&<div className="mt-8"><Panel title="Packages & add-ons" icon={Package}>
   {catalogError&&<p role="alert">Could not load catalog.</p>}
   {(catalog||[]).map(item=><div key={item.id} className="border-b py-3"><form action={saveCatalogItem} className="grid sm:grid-cols-5 gap-2"><input type="hidden" name="organizationId" value={orgId}/><input type="hidden" name="id" value={item.id}/><label className="text-xs">Name<input className="settings-field" name="name" required defaultValue={item.name}/></label><label className="text-xs">Type<select className="settings-field" name="kind" defaultValue={item.details?.studioQuoteKind||"package"}><option value="package">Package</option><option value="addon">Add-on</option></select></label><label className="text-xs">Price<input type="number" min="0" step=".01" className="settings-field" name="price" required defaultValue={item.price}/></label><label className="text-xs">Description<input className="settings-field" name="description" defaultValue={item.description||""}/></label><div className="text-xs"><label><input type="checkbox" name="active" defaultChecked={item.is_active}/> Active</label><button disabled={!["owner","admin"].includes(membership.role)} className="block border rounded-full px-3 py-2 mt-2">Save</button></div></form></div>)}

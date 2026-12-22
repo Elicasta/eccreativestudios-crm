@@ -1,5 +1,6 @@
 "use client";
-import { paymentRouteForSlug } from "@/features/client-documents/workflow.mjs";
+import { collectionChannelsForSlug, paymentRouteForSlug } from "@/features/client-documents/workflow.mjs";
+import PaymentPanel from "@/features/payments/PaymentPanel";
 
 import { useMemo, useState } from "react";
 import {
@@ -531,7 +532,7 @@ export default function ClientPortal({ user, membership, data, error, documentWo
               <Heading
                 eyebrow="Documents & payments"
                 title="Your paperwork"
-                body={pixiesetPayments?"Review, accept and sign. The studio will provide your verified Pixieset payment link.":documentWorkflowEnabled?"Review and sign. Payments are disabled in staging.":"Review, accept, sign, and pay securely. Payment status changes only after Stripe confirms the transaction."}
+                body={documentWorkflowEnabled?"Review, accept and sign. Pay the deposit or balance in Studio OS. Status changes only after verified reconciliation.":"Review, accept, sign, and pay securely. Payment status changes only after Stripe confirms the transaction."}
               />
               <div className="grid lg:grid-cols-2 gap-4">
                 {data.proposals.map((proposal) => (
@@ -662,11 +663,22 @@ export default function ClientPortal({ user, membership, data, error, documentWo
                           </div>
                         ))}
                     </div>
-                    {documentWorkflowEnabled&&pixiesetPayments&&["open","partially_paid","paid","past_due"].includes(invoice.status)&&<a href={"/portal/documents/invoice/"+invoice.id} className="block mt-5 rounded-full border py-3 text-center text-sm font-semibold">View invoice</a>}
-                    {Number(invoice.balance_due) > 0 &&
+                    {documentWorkflowEnabled&&["open","partially_paid","paid","past_due"].includes(invoice.status)&&<a href={"/portal/documents/invoice/"+invoice.id} className="block mt-5 rounded-full border py-3 text-center text-sm font-semibold">View invoice</a>}
+                    {documentWorkflowEnabled ? (
+                      <PaymentPanel
+                        invoice={invoice}
+                        organizationId={organization.id}
+                        depositCents={Number((data.workflows||[]).find(item=>item.invoice_id===invoice.id)?.snapshot?.depositCents||0)}
+                        channels={collectionChannelsForSlug(organization.slug).filter(channel=>channel!=="pixieset"||pixiesetPayments)}
+                        zelle={data.paymentSettings}
+                        payments={(data.payments||[]).filter(item=>item.invoice_id===invoice.id)}
+                        pendingZelle={(data.zelleReports||[]).find(item=>item.invoice_id===invoice.id)||null}
+                        pixiesetNote={pixiesetPayments?(Number(invoice.balance_due)>0?"Pixieset can collect only the remaining Studio OS balance.":"Paid in Studio OS. Do not collect again through Pixieset."):null}
+                      />
+                    ) : Number(invoice.balance_due) > 0 &&
                     ["open", "partially_paid", "past_due"].includes(
                       invoice.status,
-                    ) ? pixiesetPayments ? <p className="mt-5 text-sm">Contact the studio for your verified Pixieset payment link.</p> : documentWorkflowEnabled ? <p className="mt-5 text-sm">Payments are disabled in staging.</p> : (
+                    ) ? (
                       <button
                         disabled={paying === invoice.id}
                         onClick={() => pay(invoice)}

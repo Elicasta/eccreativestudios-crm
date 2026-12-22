@@ -26,11 +26,13 @@ export async function middleware(request) {
     process.env.EC_STUDIO_OS_STAGING === "true" &&
     process.env.NEXT_PUBLIC_SUPABASE_URL === "https://rpvjxvwvoqjugjfjesfq.supabase.co";
 
-  // Provider operations stay disabled until test-mode credentials are installed.
+  // Email, inquiry and scheduler providers stay disabled. Stripe test-mode
+  // checkout and signed webhooks may run after test keys are installed.
   if (isStudioStaging) {
     const path = request.nextUrl.pathname;
+    const stripePath = path.startsWith("/api/stripe/") || path.startsWith("/payments");
     if(request.method==="OPTIONS"&&!path.startsWith("/api")&&!path.startsWith("/payments")&&!path.startsWith("/inquiry"))return new NextResponse(null,{status:204,headers:{Allow:"GET, HEAD, POST, OPTIONS"}});
-    if (path.startsWith("/api/") || path === "/api" || path.startsWith("/payments") || path.startsWith("/inquiry")) {
+    if (!stripePath && (path.startsWith("/api/") || path === "/api" || path.startsWith("/inquiry"))) {
       return new NextResponse("Provider operations are disabled in EC Studio OS staging", { status: 503 });
     }
   }
