@@ -29,16 +29,17 @@ begin
  w:=public.studio_invoice_command(e,key,'approve','{}');
  if w.state<>'approved' then raise exception 'approval failed';end if;
  perform public.studio_invoice_command(e,key,'approve','{}');
- begin perform public.studio_invoice_command(e,key,'report_transfer','{"reference":"PX-TEST"}'); raise exception 'idempotency mismatch allowed'; exception when others then if sqlerrm='idempotency mismatch allowed' then raise;end if;end;
- w:=public.studio_invoice_command(e,gen_random_uuid(),'report_transfer','{"reference":"PX-TEST"}');
- begin perform public.studio_invoice_command(e,gen_random_uuid(),'verify_transfer','{"reference":"PX-TEST","amountCents":1,"currency":"USD"}');raise exception 'wrong total allowed';exception when others then if sqlerrm='wrong total allowed' then raise;end if;end;
- w:=public.studio_invoice_command(e,gen_random_uuid(),'verify_transfer','{"reference":"PX-TEST","amountCents":10000,"currency":"USD"}');
+ begin perform public.studio_invoice_command(e,key,'report_transfer','{"reference":"DEMO-PX-TEST"}'); raise exception 'idempotency mismatch allowed'; exception when others then if sqlerrm='idempotency mismatch allowed' then raise;end if;end;
+ begin perform public.studio_invoice_command(e,gen_random_uuid(),'report_transfer','{"reference":"LIVE-123"}'); raise exception 'live reference allowed'; exception when others then if sqlerrm='live reference allowed' then raise; end if; end;
+ w:=public.studio_invoice_command(e,gen_random_uuid(),'report_transfer','{"reference":"DEMO-PX-TEST"}');
+ begin perform public.studio_invoice_command(e,gen_random_uuid(),'verify_transfer','{"reference":"DEMO-PX-TEST","amountCents":1,"currency":"USD"}');raise exception 'wrong total allowed';exception when others then if sqlerrm='wrong total allowed' then raise;end if;end;
+ w:=public.studio_invoice_command(e,gen_random_uuid(),'verify_transfer','{"reference":"DEMO-PX-TEST","amountCents":10000,"currency":"USD"}');
  if w.state<>'open' or (select status from public.invoices where id=e)<>'open' then raise exception 'verification failed';end if;
  w:=public.studio_start_invoice_workflow(s,gen_random_uuid());
  w:=public.studio_invoice_command(s,gen_random_uuid(),'approve','{}');
  if w.route<>'native' or w.state<>'open' then raise exception 'native approval failed';end if;
- begin perform public.studio_invoice_command(s,gen_random_uuid(),'report_transfer','{"reference":"PX-TEST"}');raise exception 'native transfer allowed';exception when others then if sqlerrm='native transfer allowed' then raise;end if;end;
- begin perform public.studio_record_pixieset_payment(current_setting('test.ec')::uuid,e,'PX-TEST','R1',5000,'USD',now());raise exception 'browser payment allowed';exception when others then if sqlerrm='browser payment allowed' then raise;end if;end;
+ begin perform public.studio_invoice_command(s,gen_random_uuid(),'report_transfer','{"reference":"DEMO-PX-TEST"}');raise exception 'native transfer allowed';exception when others then if sqlerrm='native transfer allowed' then raise;end if;end;
+ begin perform public.studio_record_pixieset_payment(current_setting('test.ec')::uuid,e,'DEMO-PX-TEST','DEMO-R1',5000,'USD',now());raise exception 'browser payment allowed';exception when others then if sqlerrm='browser payment allowed' then raise;end if;end;
 end;$$;
 select set_config('request.jwt.claim.sub',current_setting('test.other'),true);
 do $$
@@ -52,11 +53,11 @@ select set_config('request.jwt.claim.role','service_role',true);
 do $$
 declare e uuid:=current_setting('test.e')::uuid; ec uuid:=current_setting('test.ec')::uuid; p uuid; duplicate uuid;
 begin
- p:=public.studio_record_pixieset_payment(ec,e,'PX-TEST','R1',5000,'USD',now());
- duplicate:=public.studio_record_pixieset_payment(ec,e,'PX-TEST','R1',5000,'USD',now());
+ p:=public.studio_record_pixieset_payment(ec,e,'DEMO-PX-TEST','DEMO-R1',5000,'USD',now());
+ duplicate:=public.studio_record_pixieset_payment(ec,e,'DEMO-PX-TEST','DEMO-R1',5000,'USD',now());
  if p<>duplicate or (select amount_paid from public.invoices where id=e)<>50 then raise exception 'duplicate receipt charged twice';end if;
- begin perform public.studio_record_pixieset_payment(ec,e,'PX-TEST','R2',5100,'USD',now());raise exception 'overpayment allowed';exception when others then if sqlerrm='overpayment allowed' then raise;end if;end;
- perform public.studio_record_pixieset_payment(ec,e,'PX-TEST','R2',5000,'USD',now());
+ begin perform public.studio_record_pixieset_payment(ec,e,'DEMO-PX-TEST','DEMO-R2',5100,'USD',now());raise exception 'overpayment allowed';exception when others then if sqlerrm='overpayment allowed' then raise;end if;end;
+ perform public.studio_record_pixieset_payment(ec,e,'DEMO-PX-TEST','DEMO-R2',5000,'USD',now());
  if (select status from public.invoices where id=e)<>'paid' then raise exception 'partial reconciliation failed';end if;
 end;$$;
 reset role;

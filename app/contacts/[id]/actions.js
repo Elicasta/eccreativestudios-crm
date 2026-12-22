@@ -238,6 +238,15 @@ export async function createInvoice(formData) {
   const price = Number(formData.get("price") || 0);
   const dueDays = Number(formData.get("dueDays") || 7);
   const { supabase } = await requireUser();
+  if(isDocumentStaging()){
+    const deposit=String(formData.get("deposit")||"0").trim();
+    if(!/^\d{1,8}(\.\d{1,2})?$/.test(deposit)||!Number.isInteger(dueDays)||dueDays<1||dueDays>90)fail(contactId,"Invalid deposit or due date.");
+    const {data:contract}=await supabase.from("contracts").select("id,organization_id").eq("id",contractId).eq("contact_id",contactId).maybeSingle();
+    if(!contract)fail(contactId,"Contract not found.");
+    const {error}=await supabase.rpc("studio_create_snapshot_invoice",{target_contract_id:contractId,deposit_cents:Math.round(Number(deposit)*100),due_days:dueDays,request_id:crypto.randomUUID()});
+    if(error)fail(contactId,error.message);
+    refresh(contactId);redirect("/documents?workspace="+contract.organization_id);
+  }
   const { error } = await supabase.rpc("staff_create_invoice", {
     target_contract_id: contractId,
     invoice_kind: kind,

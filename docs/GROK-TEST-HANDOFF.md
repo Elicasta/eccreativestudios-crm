@@ -35,3 +35,8 @@ Report: PASS/FAIL/BLOCKED per step, exact test commit, environment, mismatches, 
 ## Staging database tests (operator only)
 
 Use the rollback SQL tests in tests/database on the isolated ec-studio-os project. The service role stays server-side. Grok must not have database admin or payment verification permissions. Current source contains migration files, but do not run them on production without a separately approved production migration and rollout. Native Stripe and Pixieset external execution are disabled in staging. Real payment link publishing is not implemented; no real Pixieset automation has been tested.
+
+
+### QA remediation branch
+
+Use `fix/grok-qa-document-ledger` for the next QA pass. The previous hosted preview is not proof of this branch. Confirm the deployed SHA and staging configuration before testing; never use production. The shared packet now carries schemaVersion: 1, testMode: true, quantities, unit prices, subtotal, discount, tax, total, deposit and remaining cents. Only DEMO- references are accepted. Run the new snapshot invoice SQL rollback suite after applying the migration to isolated staging; do not run against production. No external Pixieset adapter is present.

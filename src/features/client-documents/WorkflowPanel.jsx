@@ -3,10 +3,10 @@ import {useState} from "react";
 import {transferPayload,workflowLabel} from "./workflow.mjs";
 import {money} from "./model.mjs";
 import styles from "./documents.module.css";
-export default function WorkflowPanel({workflow,onCommand}){
+export default function WorkflowPanel({brand,workflow,onCommand}){
  const [error,setError]=useState("");
  const [copied,setCopied]=useState(false);
- if(!workflow)return <section className={styles.payment}><h2>Studio workflow</h2><p>Accept the demo proposal to create an invoice draft for approval.</p></section>;
+ if(!workflow)return <section className={styles.payment}><h2>Studio workflow</h2><p>{brand==="story"?"Create an internal invoice draft for approval.":"Accept the demo proposal to create an invoice draft for approval."}</p></section>;
  const s=workflow;
  const run=(type,role,fields={})=>{setError("");try{onCommand({id:type+":"+s.events.length,type,...fields},{id:"demo-"+role,role,brand:s.brand})}catch(e){setError(e.message)}};
  const native=s.route==="native";
@@ -22,6 +22,6 @@ export default function WorkflowPanel({workflow,onCommand}){
  {s.status==="transfer_review"&&<button className={styles.primary} onClick={()=>run("verify_transfer","owner",{reference:s.external.reference,amount:s.snapshot.total,currency:s.currency})}>Simulate owner verifying transfer</button>}
  {["open","partially_paid"].includes(s.status)&&<button className={styles.primary} onClick={()=>run("record_payment","verifier",{provider:s.route,currency:s.currency,amount:s.amountPaid===0&&s.snapshot.deposit>0?s.snapshot.deposit:s.snapshot.total-s.amountPaid,reference:"DEMO-RECEIPT-"+s.number+"-"+s.events.length})}>Simulate verified {s.amountPaid===0?"deposit":"balance"} receipt</button>}
  {error&&<p role="alert">{error}</p>}
- <h3>Audit trail</h3><ol>{s.events.map(e=><li key={e.sequence}>{e.type.replaceAll("_"," ")} · {e.role} · {e.status.replaceAll("_"," ")}</li>)}</ol>
+ <h3>Audit trail</h3><ol>{s.events.map(e=><li key={e.sequence}>{e.type.replaceAll("_"," ")} · {e.role} · {e.status.replaceAll("_"," ")} · {e.occurredAt?new Date(e.occurredAt).toLocaleString():""} {e.externalReference?` · ${e.externalReference}`:""}</li>)}</ol>
  </section>;
 }

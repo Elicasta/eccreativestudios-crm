@@ -5,13 +5,16 @@ import styles from "./documents.module.css";
 import WorkflowPanel from "./WorkflowPanel";
 import {newWorkflow,workflowCommand,workflowLabel} from "./workflow.mjs";
 
-const initial=()=>({eccs:{packageId:"luxe",extras:[],accepted:null,workflow:null},story:{packageId:"heirloom",extras:[],accepted:null,workflow:null}});
+import {initial,restoreDemo,storageKey} from "./demo-storage.mjs";
 export default function ClientDocumentsPreview(){
  const [brand,setBrand]=useState("eccs");
  const [staff,setStaff]=useState(false);
- useEffect(()=>{if(new URLSearchParams(window.location.search).get("workspace")==="story"){setBrand("story");setStaff(true)}},[]);
+ 
  const [tab,setTab]=useState("quote");
  const [choices,setChoices]=useState(initial);
+ const [hydrated,setHydrated]=useState(false);
+ useEffect(()=>{let saved=initial();try{saved=restoreDemo(localStorage.getItem(storageKey))}catch{};const selected=new URLSearchParams(window.location.search).get("workspace")==="story"?"story":"eccs";setChoices(saved);setBrand(selected);setStaff(selected==="story");setTab(saved[selected].accepted?"invoice":"quote");setHydrated(true)},[]);
+ useEffect(()=>{if(hydrated)try{localStorage.setItem(storageKey,JSON.stringify(choices))}catch{}},[choices,hydrated]);
  const doc=documents[brand], current=choices[brand];
  const totals=current.accepted||quoteTotals(doc,current.packageId,current.extras);
  const update=patch=>setChoices(old=>({...old,[brand]:{...old[brand],...patch}}));
@@ -20,11 +23,11 @@ export default function ClientDocumentsPreview(){
  return <main className={styles.root} style={{"--paper":doc.theme.paper,"--ink":doc.theme.ink,"--muted":doc.theme.muted,"--line":doc.theme.line,"--accent":doc.theme.accent,"--panel":doc.theme.panel}}>
    <nav className={styles.previewBar} aria-label="Preview controls">
      <a href={"/demo?workspace="+brand}>← CRM</a><span>PRIVATE DESIGN PREVIEW</span>
-     <div className={styles.toggle}>{Object.entries(documents).map(([id,d])=><button key={id} aria-pressed={brand===id} onClick={()=>{setBrand(id);setStaff(id==="story");setTab("quote")}}>{d.brand}</button>)}</div>
+     <div className={styles.toggle}>{Object.entries(documents).map(([id,d])=><button key={id} aria-pressed={brand===id} onClick={()=>{setBrand(id);setStaff(id==="story");setTab(choices[id].accepted?"invoice":"quote")}}>{d.brand}</button>)}</div>
      <button className={styles.reset} onClick={()=>setStaff(s=>!s)} aria-pressed={staff||brand==="story"} disabled={brand==="story"}>{brand==="story"?"Internal workspace":staff?"Client view":"Studio workflow"}</button><button className={styles.reset} onClick={()=>{setChoices(initial());setTab("quote")}}>Reset demo</button>
    </nav>
    <div className={styles.shell}>
-    <header className={styles.header}><div><div className={styles.wordmark}>{doc.brand}</div><div className={styles.eyebrow}>{doc.eyebrow}</div></div><div className={styles.docNav}>{["quote","invoice"].map(t=><button key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t==="quote"?"Proposal":"Invoice"}</button>)}</div></header>
+    <header className={styles.header}><div><div className={styles.wordmark}>{doc.brand}</div><div className={styles.eyebrow}>{doc.eyebrow}</div></div><div className={styles.docNav}>{["quote","invoice"].map(t=><button key={t} aria-pressed={tab===t} disabled={t==="invoice"&&!current.accepted} onClick={()=>setTab(t)}>{t==="quote"?"Proposal":"Invoice"}</button>)}</div></header>
     <section className={styles.hero}>
       <p className={styles.eyebrow}>{tab==="quote"?(brand==="story"?"Internal quote draft":"A personal proposal"):(brand==="story"?"Internal invoice":"Your investment")} · {doc.number}</p>
       <h1>{tab==="quote"?doc.title:"Made for your story."}</h1>
@@ -49,7 +52,7 @@ export default function ClientDocumentsPreview(){
         <div className={styles.lines}><div className={styles.lineHead}><span>Description</span><span>Amount</span></div>{totals.items.map(i=><div className={styles.line} key={i.id}><span>{i.name}</span><strong>{money(i.price)}</strong></div>)}<div className={styles.line}><strong>Total investment</strong><strong>{money(totals.total)}</strong></div></div>
         <section className={styles.payment}><h2>Payment schedule</h2><div className={styles.line}><span>Reservation deposit · 30%</span><strong>{money(totals.deposit)}</strong></div><div className={styles.line}><span>Remaining balance</span><strong>{money(totals.remaining)}</strong></div><p>{brand==="story"?"Payments are managed directly in Studio OS. This preview does not collect payments.":current.workflow&&["open","partially_paid","paid"].includes(current.workflow.status)?"Demo Pixieset handoff verified. No live payment link in this preview.":"Payment link available after the studio verifies the Pixieset handoff."}</p></section>
       </>}
-     {(staff||brand==="story")&&<WorkflowPanel key={brand} workflow={current.workflow} onCommand={command}/>}
+     {(staff||brand==="story")&&<WorkflowPanel key={brand} brand={brand} workflow={current.workflow} onCommand={command}/>}
      </section>
      <aside className={styles.summary} aria-label="Investment summary" aria-live="polite">
       <p className={styles.eyebrow}>{tab==="quote"?"Your selections":"Invoice summary"}</p><h2>Your investment</h2>

@@ -1,3 +1,4 @@
+import {buildTransferPacket,isDemoReference} from "./packet.mjs";
 // Provider-neutral document workflow. Persistence, identity and verified receipts
 // must be supplied by a trusted server adapter. The demo uses synthetic actors.
 export const routes=Object.freeze({eccs:"pixieset",story:"native"});
@@ -25,14 +26,14 @@ export function workflowCommand(state,command,actor){
   allowed(role,["owner","admin"]);transition("review",s.route==="pixieset"?"approved":"open");break;
  case "report_transfer":
   allowed(role,["agent","owner","admin"]);requireValue(s.route==="pixieset","No Pixieset transfer for this workspace");
-  requireValue(validText(command.reference),"Transfer reference required");transition("approved","transfer_review");s.external={reference:command.reference};break;
+  requireValue(isDemoReference(command.reference),"DEMO- transfer reference required");transition("approved","transfer_review");s.external={reference:command.reference};break;
  case "verify_transfer":
   allowed(role,["owner","admin"]);requireValue(s.route==="pixieset"&&s.external,"No reported transfer");
   requireValue(command.reference===s.external.reference&&command.amount===s.snapshot.total&&command.currency===s.currency,"Transfer does not match approved invoice");
   transition("transfer_review","open");break;
  case "record_payment":
   allowed(role,["verifier"]);requireValue(["open","partially_paid"].includes(s.status),"Invoice is not payable");
-  requireValue(command.provider===s.route&&command.currency===s.currency&&validText(command.reference),"Invalid payment evidence");
+  requireValue(command.provider===s.route&&command.currency===s.currency&&isDemoReference(command.reference),"Invalid payment evidence");
   requireValue(!s.receipts.some(r=>r.reference===command.reference),"Payment receipt already recorded");
   requireValue(Number.isSafeInteger(command.amount)&&command.amount>0&&command.amount<=s.snapshot.total-s.amountPaid,"Invalid payment amount");
   s.amountPaid+=command.amount;s.receipts.push({reference:command.reference,amount:command.amount,provider:command.provider});s.status=s.amountPaid===s.snapshot.total?"paid":"partially_paid";break;
@@ -40,11 +41,11 @@ export function workflowCommand(state,command,actor){
  }
  // Use an array of immutable audit events and a per-document command ledger.
  Object.defineProperty(s.commands,id,{value:fingerprint,enumerable:true,writable:true,configurable:true});
- s.events.push({sequence:s.events.length+1,type,actor:actor.id,role,status:s.status});
+ s.events.push({sequence:s.events.length+1,type,actor:actor.id,role,status:s.status,occurredAt:new Date().toISOString(),externalReference:command.reference||null});
  return s;
 }
 export function transferPayload(s){
  requireValue(s.route==="pixieset"&&["approved","transfer_review","open","partially_paid","paid"].includes(s.status),"Owner approval required");
- return {target:"pixieset",operation:"create_invoice_draft",idempotencyKey:s.number+":v"+s.version,documentNumber:s.number,currency:s.currency,items:s.snapshot.items.map(({name,price})=>({name,amountCents:price})),totalCents:s.snapshot.total,depositCents:s.snapshot.deposit,remainingCents:s.snapshot.remaining,requiresHumanVerification:true};
+ return buildTransferPacket({idempotencyKey:s.number+":v"+s.version,documentNumber:s.number,currency:s.currency,items:s.snapshot.items.map(({name,price})=>({name,quantity:1,unitPriceCents:price,amountCents:price})),subtotalCents:s.snapshot.total,discountCents:0,taxCents:0,totalCents:s.snapshot.total,depositCents:s.snapshot.deposit,remainingCents:s.snapshot.remaining});
 }
 export const workflowLabel=s=>!s?"Not issued":({review:"Awaiting studio approval",approved:"Approved · Ready for Grok",transfer_review:"Transfer reported · Verify in Pixieset",open:s.route==="native"?"Open · Studio OS":"Open · Pixieset verified",partially_paid:"Partially paid",paid:"Paid"})[s.status];

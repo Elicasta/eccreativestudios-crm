@@ -1,3 +1,4 @@
+import {isDocumentStaging} from "@/lib/document-staging";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -554,6 +555,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
                     name="contractId"
                     value={signedContract.id}
                   />
+                  {isDocumentStaging()?<><p className="sm:col-span-2 text-xs">The full invoice copies the signed contract’s accepted quote and locks its pricing for approval.</p><label className="text-xs font-medium">Reservation deposit (USD)<input name="deposit" type="number" min="0" step="0.01" defaultValue="0" required className="staff-field"/></label><label className="text-xs font-medium">Due days<input name="dueDays" type="number" min="1" max="90" defaultValue="7" required className="staff-field"/></label></>:<>
                   <label className="text-xs font-medium">
                     Invoice type
                     <select name="kind" className="staff-field">
@@ -605,7 +607,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
                         className="staff-field"
                       />
                     </label>
-                  </div>
+                  </div></>}
                   <button
                     className="sm:col-span-2 rounded-full py-2.5 text-sm font-semibold text-white"
                     style={{ background: C.ink }}

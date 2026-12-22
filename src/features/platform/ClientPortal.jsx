@@ -531,7 +531,7 @@ export default function ClientPortal({ user, membership, data, error, documentWo
               <Heading
                 eyebrow="Documents & payments"
                 title="Your paperwork"
-                body={pixiesetPayments?"Review, accept and sign. The studio will provide your verified Pixieset payment link.":"Review, accept, sign, and pay securely. Payment status changes only after Stripe confirms the transaction."}
+                body={pixiesetPayments?"Review, accept and sign. The studio will provide your verified Pixieset payment link.":documentWorkflowEnabled?"Review and sign. Payments are disabled in staging.":"Review, accept, sign, and pay securely. Payment status changes only after Stripe confirms the transaction."}
               />
               <div className="grid lg:grid-cols-2 gap-4">
                 {data.proposals.map((proposal) => (
@@ -666,7 +666,7 @@ export default function ClientPortal({ user, membership, data, error, documentWo
                     {Number(invoice.balance_due) > 0 &&
                     ["open", "partially_paid", "past_due"].includes(
                       invoice.status,
-                    ) ? pixiesetPayments ? <p className="mt-5 text-sm">Contact the studio for your verified Pixieset payment link.</p> : (
+                    ) ? pixiesetPayments ? <p className="mt-5 text-sm">Contact the studio for your verified Pixieset payment link.</p> : documentWorkflowEnabled ? <p className="mt-5 text-sm">Payments are disabled in staging.</p> : (
                       <button
                         disabled={paying === invoice.id}
                         onClick={() => pay(invoice)}

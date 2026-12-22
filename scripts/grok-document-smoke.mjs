@@ -36,6 +36,8 @@ test("unapproved packet denied",()=>assert.throws(()=>transferPayload(fresh())))
 test("agent cannot approve",()=>assert.throws(()=>cmd(fresh(),"approval","approve","agent")));
 test("cross-business role denied",()=>assert.throws(()=>workflowCommand(fresh(),{id:"approval",type:"approve"},actor("story","owner"))));
 test("Story Room never transfers",()=>{const s=cmd(newWorkflow("story",documents.story.number,createAcceptedSnapshot(documents.story,"heirloom",[])),"approval","approve","owner");assert.equal(s.status,"open");assert.throws(()=>transferPayload(s));assert.throws(()=>cmd(s,"transfer","report_transfer","agent",{reference:"DEMO-PX-NONE"}))});
+test("workflow rejects live transfer even outside harness",()=>assert.throws(()=>cmd(approved(),"live","report_transfer","agent",{reference:"LIVE-123"})));
+test("packet schema includes line quantities, tax and discounts",()=>{assert.equal(packet.schemaVersion,1);assert.equal(packet.testMode,true);assert.equal(packet.subtotalCents-packet.discountCents+packet.taxCents,packet.totalCents);assert(packet.items.every(i=>i.quantity===1&&i.unitPriceCents===i.amountCents))});
 const a=approved(),t=cmd(a,"report","report_transfer","agent",{reference:exampleResponse.externalReference});
 test("transfer report replay safe",()=>assert.strictEqual(cmd(t,"report","report_transfer","agent",{reference:exampleResponse.externalReference}),t));
 test("conflicting replay denied",()=>assert.throws(()=>cmd(t,"report","report_transfer","agent",{reference:"DEMO-DIFFERENT"})));

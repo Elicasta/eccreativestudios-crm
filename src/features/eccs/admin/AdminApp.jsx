@@ -185,7 +185,7 @@ export default function AdminApp({
         className="hidden md:flex md:flex-col w-72 shrink-0 px-4 py-6"
         style={{ background: C.charcoal }}
       >
-        <Sidebar page={page} setPage={go} />
+        <Sidebar page={page} setPage={go} businessName={studioIdentity(state.studioSettings).businessName} />
       </aside>
 
       {drawer && (
@@ -195,6 +195,7 @@ export default function AdminApp({
             style={{ background: C.charcoal }}
           >
             <Sidebar
+              businessName={studioIdentity(state.studioSettings).businessName}
               page={page}
               setPage={go}
               onClose={() => setDrawer(false)}
@@ -318,6 +319,7 @@ export default function AdminApp({
           {page === "portal" && (
             <PortalPage
               key={`portal-${state.selectedClientId}`}
+              story={studioIdentity(state.studioSettings).businessName==="The Story Room"}
               selectedBundle={selectedBundle}
               actions={actions}
               setApp={setApp}
@@ -427,17 +429,17 @@ export default function AdminApp({
   );
 }
 
-function Sidebar({ page, setPage, onClose }) {
+function Sidebar({ page, setPage, onClose, businessName }) {
   return (
     <>
       <div className="mb-8 px-1 flex items-center justify-between">
         <div>
-          <p className="ecc-display text-white text-2xl leading-none">EC</p>
+          <p className="ecc-display text-white text-2xl leading-none">{businessName==="The Story Room"?"SR":"EC"}</p>
           <p
             className="text-[10px] uppercase tracking-[0.35em]"
             style={{ color: C.taupe }}
           >
-            Creative Studios
+            {businessName==="The Story Room"?"The Story Room":"Creative Studios"}
           </p>
         </div>
         {onClose && (
@@ -7067,7 +7069,7 @@ function SessionsPage({ state, selectedBundle, actions, setPage }) {
   );
 }
 
-function PortalPage({ selectedBundle, actions, setApp, setPage }) {
+function PortalPage({ selectedBundle, actions, setApp, setPage, story }) {
   const portal = selectedBundle.portal;
   const [stepToRemove, setStepToRemove] = useState(null);
   if (!selectedBundle.client || !portal) {
@@ -7375,8 +7377,7 @@ function PortalPage({ selectedBundle, actions, setApp, setPage }) {
       <Card className="p-5">
         <SectionLabel icon={ImageIcon}>Gallery Link</SectionLabel>
         <p className="text-sm px-5" style={{ color: C.charcoal }}>
-          Not an image upload — this is the Pixieset (or any) gallery link,
-          shown to the client as a link-preview card once delivered.
+          {story?"Add the story delivery link when it is ready.":"Not an image upload. Add the Pixieset or other gallery link, shown to the client when delivered."}
         </p>
         <div className="px-5 pt-4 space-y-3">
           <Field
@@ -7387,17 +7388,17 @@ function PortalPage({ selectedBundle, actions, setApp, setPage }) {
             }
           />
           <Field
-            label="Gallery URL (Pixieset link)"
+            label={story?"Story delivery URL":"Gallery URL (Pixieset link)"}
             value={portal.galleryLink?.url || ""}
             onChange={(value) =>
               update({ galleryLink: { ...portal.galleryLink, url: value } })
             }
           />
-          <Field
+          {!story&&<Field
             label="Print Store Link (Pixieset store)"
             value={portal.printStoreLink || ""}
             onChange={(value) => update({ printStoreLink: value })}
-          />
+          />}
         </div>
         <div className="px-5 pt-2">
           <p
@@ -7450,7 +7451,7 @@ function PortalPage({ selectedBundle, actions, setApp, setPage }) {
             <GalleryLinkCard galleryLink={portal.galleryLink} />
           </div>
         )}
-        {portal.printStoreLink && (
+        {!story&&portal.printStoreLink && (
           <div className="px-5 pt-4">
             <a
               href={portal.printStoreLink}
@@ -7546,7 +7547,7 @@ function GalleryLinkCard({ galleryLink }) {
   return (
     <LinkPreviewCard
       link={galleryLink}
-      fallbackTitle="Pixieset Gallery"
+      fallbackTitle="Gallery"
       helperText="Preview image not found yet. The link still opens normally."
     />
   );

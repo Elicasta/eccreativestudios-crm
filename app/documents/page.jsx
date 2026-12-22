@@ -1,3 +1,4 @@
+import {buildTransferPacket} from "@/features/client-documents/packet.mjs";
 import Link from "next/link";
 import {notFound} from "next/navigation";
 import {requireUser,requireOrganizationMembership} from "@/lib/supabase/auth";
@@ -26,7 +27,7 @@ export default async function Documents({searchParams}){
  const [invoices,workflows,events,contacts,proposals]=await Promise.all([
  supabase.from("invoices").select("id,number,contact_id,status,kind,total,amount_paid,balance_due,currency").eq("organization_id",org).is("deleted_at",null).order("created_at",{ascending:false}).limit(100),
  supabase.from("studio_invoice_workflows").select("invoice_id,route,state,snapshot,external_reference").eq("organization_id",org),
- supabase.from("studio_invoice_events").select("id,invoice_id,command,actor_role,resulting_state,created_at").eq("organization_id",org).order("id",{ascending:false}).limit(500),
+ supabase.from("studio_invoice_events").select("id,invoice_id,command,actor_role,resulting_state,created_at,payload").eq("organization_id",org).order("id",{ascending:false}).limit(500),
  supabase.from("contacts").select("id,first_name,last_name").eq("organization_id",org).is("deleted_at",null).order("first_name").limit(100),
  supabase.from("proposals").select("id,number,title,contact_id,status,total").eq("organization_id",org).is("deleted_at",null).order("created_at",{ascending:false}).limit(50)
  ]);
@@ -44,11 +45,11 @@ export default async function Documents({searchParams}){
  {!w&&i.status==="draft"&&<Command org={org} invoice={i.id} action="enroll" label="Start approval workflow"/>}
  {w&&<><p className="mt-4 text-sm font-semibold">Workflow: {w.state.replaceAll("_"," ")}</p><p className="text-xs text-[#766557]">Stored approved snapshot · {w.route}</p>
  {w.state==="review"&&<Command org={org} invoice={i.id} action="approve" label={native?"Approve and issue internal invoice":"Approve transfer packet"}/>}
- {!native&&w.state!=="review"&&<details className="mt-4"><summary className="cursor-pointer">Approved transfer packet</summary><pre className="mt-2 whitespace-pre-wrap break-all bg-[#faf7f2] p-3 rounded text-xs">{JSON.stringify({target:"pixieset",operation:"create_invoice_draft",idempotencyKey:i.id+":v1",documentNumber:w.snapshot.documentNumber,currency:w.snapshot.currency,items:w.snapshot.items.map(({name,quantity,unitPriceCents,amountCents})=>({name,quantity,unitPriceCents,amountCents})),subtotalCents:w.snapshot.subtotalCents,discountCents:w.snapshot.discountCents,taxCents:w.snapshot.taxCents,totalCents:w.snapshot.totalCents,requiresHumanVerification:true},null,2)}</pre></details>}
+ {!native&&w.state!=="review"&&<details className="mt-4"><summary className="cursor-pointer">Approved transfer packet</summary><pre className="mt-2 whitespace-pre-wrap break-all bg-[#faf7f2] p-3 rounded text-xs">{JSON.stringify(buildTransferPacket({...w.snapshot,idempotencyKey:i.id+":v1",depositCents:w.snapshot.depositCents??0,remainingCents:w.snapshot.remainingCents??w.snapshot.totalCents}),null,2)}</pre></details>}
  {w.state==="approved"&&<Command org={org} invoice={i.id} action="report_transfer" label="Record external draft"><label className="block text-sm">Pixieset invoice reference<input className={inputClass} name="reference" required maxLength={160}/></label></Command>}
  {w.state==="transfer_review"&&<Command org={org} invoice={i.id} action="verify_transfer" label="Verify against Pixieset"><label className="block text-sm">External invoice reference<input className={inputClass} name="reference" required placeholder={w.external_reference}/></label><label className="block text-sm">Exact total in cents ({format(i.total)})<input className={inputClass} name="amountCents" required type="number" min="1" step="1"/></label><label className="block text-sm">Currency<input className={inputClass} name="currency" required defaultValue={i.currency}/></label></Command>}
  {w.state==="open"&&<p className="mt-4 text-sm">Ready for verified payment reconciliation; live provider operations are disabled in staging.</p>}
- <details className="mt-4"><summary className="text-sm cursor-pointer">Audit history</summary><ul className="mt-2 space-y-2 text-xs">{events.data.filter(e=>e.invoice_id===i.id).map(e=><li key={e.id}>{e.command.replaceAll("_"," ")} · {e.actor_role} · {new Date(e.created_at).toLocaleString("en-US",{timeZone:"America/New_York"})}</li>)}</ul></details>
+ <details className="mt-4"><summary className="text-sm cursor-pointer">Audit history</summary><ul className="mt-2 space-y-2 text-xs">{events.data.filter(e=>e.invoice_id===i.id).map(e=><li key={e.id}>{e.command.replaceAll("_"," ")} · {e.actor_role} {e.payload?.reference?` · ${e.payload.reference}`:""} · {new Date(e.created_at).toLocaleString("en-US",{timeZone:"America/New_York"})}</li>)}</ul></details>
  </>}
  </article>})}</div></section>
  </div></main>;

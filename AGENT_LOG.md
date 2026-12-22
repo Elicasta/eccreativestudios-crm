@@ -4,6 +4,10 @@ Development log for the EC Creative Studios CRM (`Elicasta/eccreativestudios-crm
 
 ## Current state (2026-12-21)
 
+**Latest QA branch:** `fix/grok-qa-document-ledger`. The main release is unchanged. This branch contains the staging-only quote snapshot migration and remediation described in the last entry. Database test transactions were rolled back; authenticated preview verification and migration application remain pending.
+
+### Earlier workspace baseline
+
 The repo has two surfaces:
 
 - **Production workspace** (`/`, `src/features/platform/`) — Supabase-backed staff CRM. Stays closed until env is configured. Not the screen where the demo issues below were observed.
@@ -158,3 +162,11 @@ Merged `origin/feat/frost-workspace-foundation` into `cursor/demo-ux-pass-eb7e` 
 
 - Before main release, restricted the new client payment routing to private staging so production checkout and portal behavior remain unchanged. Staging portal links remain on the staging host; staging email delivery and real client invitations are blocked at server actions. The two preview intake edge-function source files are now restricted to the isolated project and expect their digests in environment variables for future redeployment. Existing deployed edge functions were not changed.
 - Added `docs/GROK-TEST-HANDOFF.md` and a credential-free `npm run test:grok` runner with packet generation and strict simulated-response verification. Fourteen offline cases passed. Vercel builds now run the Vitest suite and Grok smoke harness before Next build. No Grok provider call, live Pixieset draft, real payment, production database migration or edge-function deployment is authorized by this code release.
+
+
+## 2026-12-21 — Grok QA remediation branch
+
+- Isolated branch fix/grok-qa-document-ledger from b3f92465. No production deployment, database changes, payments, provider calls or email.
+- New staging-only invoice RPC copies the accepted quote, including selected optional lines, tax/discount, quantities and explicit deposit. Enrolls the draft atomically; duplicate requests return the same invoice, conflicting terms fail. Legacy quote-linked drafts cannot enroll/open without binding. New database migration must be applied to isolated staging before authenticated preview testing; do not apply in production.
+- Shared packet schema v1 and DEMO-only references, demo persistence, audit timestamps and references, pre-acceptance invoice tab locked, Story Room sidebar/portal editor fixes and staging Pay hidden. Remaining: staff package/add-on authoring, live gateway, authenticated browser QA, full build/CI, wider Story Room template branding audit.
+- 16 offline Grok checks passed. Existing workflow and new snapshot invoice SQL regression tests passed using rollback-only transactions on isolated staging. No synthetic rows retained.
