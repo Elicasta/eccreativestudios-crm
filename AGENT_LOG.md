@@ -42,7 +42,7 @@ Studio OS invoices and `payments` remain authoritative. Stripe, Zelle and Pixies
 - The documents packet shows the current outstanding remainder so a later Pixieset collection cannot ignore earlier ledger payments.
 
 ### Schema
-- New migration: `supabase/migrations/20261222043000_studio_unified_payments.sql`.
+- New migration: `supabase/migrations/20261222042850_studio_unified_payments.sql`.
 - Adds payment settings, Zelle reports, checkout session tracking, receipt numbers, dispute status, and ledger RPCs.
 - AI/agent roles cannot verify Zelle, refund, or mark invoices paid. Those RPCs require owner/admin or the signed Stripe service role.
 
@@ -54,7 +54,7 @@ Studio OS invoices and `payments` remain authoritative. Stripe, Zelle and Pixies
 - SQL suite `tests/database/studio_unified_payments.sql` is written as a rollback-only staging test. It was not executed in this environment: no database client or staging SQL credentials were available, and the migration has not been applied.
 
 ### Remaining blockers
-1. Apply `20261222043000_studio_unified_payments.sql` to isolated `ec-studio-os` staging only. Do not apply it to production.
+1. Apply `20261222042850_studio_unified_payments.sql` to isolated `ec-studio-os` staging only. Do not apply it to production.
 2. Run `tests/database/studio_unified_payments.sql` and the earlier rollback suites on that isolated project.
 3. Install Stripe **test** keys on the `feat/ec-studio-os-backend` preview: `STRIPE_SECRET_KEY=sk_test_...` and `STRIPE_WEBHOOK_SECRET`. Point a test webhook at `/api/stripe/webhooks`.
 4. Authenticated browser QA still needs the owner login. Confirm deposit Checkout, Zelle pending queue, Story Room isolation, and that a paid Studio OS invoice cannot be collected again through Pixieset.
@@ -256,3 +256,5 @@ Merged `origin/feat/frost-workspace-foundation` into `cursor/demo-ux-pass-eb7e` 
 - Corrected Zelle request ambiguity and scoped replay to the authorized invoice/workspace; fixed verified Stripe refund/dispute state updates and cents test. Unified payments, quote builder, EC quote builder and invoice workflow passed rollback runs against isolated staging.
 - Payment mode remains test only. The existing checkout creates an external session before persisting it and swallows insert failures; concurrent checkout attempts or different payment channels may charge before a ledger overpayment rejection. Do not enable live payments until an invoice-level reservation/expiration and reconciliation flow is implemented and tested. PIXIESET balances are ledger caps, not external invoice cancellation.
 - Stripe account credentials are not available for the intended studio; do not use the unrelated Send Toolkit account.
+
+- Staging migration applied with recorded history version `20261222042850`. The repository migration filename is aligned to that version. No production changes.
