@@ -19,8 +19,22 @@ const PUBLIC_PREFIXES = [
 ];
 
 export async function middleware(request) {
-  // Isolated development preview: never connect to inherited studio credentials.
-  if (process.env.VERCEL_ENV === "preview") {
+  // The default preview stays synthetic and read-only. A separately configured
+  // staging branch may use only the dedicated EC Studio OS database.
+  const isPreview = process.env.VERCEL_ENV === "preview";
+  const isStudioStaging = isPreview &&
+    process.env.EC_STUDIO_OS_STAGING === "true" &&
+    process.env.NEXT_PUBLIC_SUPABASE_URL === "https://rpvjxvwvoqjugjfjesfq.supabase.co";
+
+  // Provider operations stay disabled until test-mode credentials are installed.
+  if (isStudioStaging) {
+    const path = request.nextUrl.pathname;
+    if (path.startsWith("/api/") || path === "/api" || path.startsWith("/payments") || path.startsWith("/inquiry")) {
+      return new NextResponse("Provider operations are disabled in EC Studio OS staging", { status: 503 });
+    }
+  }
+
+  if (isPreview && !isStudioStaging) {
     const path = request.nextUrl.pathname;
     if (!["GET","HEAD"].includes(request.method)) return new NextResponse("Preview is read-only on the server",{status:405});
     if (path === "/") return NextResponse.redirect(new URL("/demo",request.url));
