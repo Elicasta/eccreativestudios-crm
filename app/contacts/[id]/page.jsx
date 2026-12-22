@@ -1,3 +1,4 @@
+import InternalQuoteChoices from "@/features/client-documents/InternalQuoteChoices";
 import StaffQuoteBuilder from "@/features/client-documents/StaffQuoteBuilder";
 import {isDocumentStaging} from "@/lib/document-staging";
 import Link from "next/link";
@@ -23,6 +24,7 @@ import { requireOrganizationMembership, requireUser } from "@/lib/supabase/auth"
 
 import {
   acceptInternalBuilderQuote,
+  simulateContractAndInvoice,
   addInternalNote,
   createContract,
   createInvoice,
@@ -94,17 +96,24 @@ export default async function ContactWorkspace({ params, searchParams }) {
   const route = await params;
   const query = await searchParams;
   const { supabase } = await requireUser();
-  const { data: contact } = await supabase
+  const { data: contactRow, error: contactError } = await supabase
     .from("contacts")
     .select(
-      "id,organization_id,first_name,last_name,email,phone,kind,lifetime_value,next_follow_up_at,preferences,lead_source_id,organizations(id,name,currency,timezone,slug)",
+      "id,organization_id,first_name,last_name,email,phone,kind,lifetime_value,next_follow_up_at,preferences,lead_source_id",
     )
     .eq("id", route.id)
     .is("deleted_at", null)
     .maybeSingle();
-  if (!contact?.organizations) notFound();
-  const orgId = contact.organization_id;
-  await requireOrganizationMembership(orgId, STAFF_ROLES);
+  if(contactError){console.error("Contact workspace lookup failed",contactError.code);throw new Error("Unable to load contact workspace");}
+  if(!contactRow)notFound();
+  const orgId=contactRow.organization_id;
+  const {membership}=await requireOrganizationMembership(orgId,STAFF_ROLES);
+  const {data:organization,error:organizationError}=await supabase.from("organizations").select("id,name,currency,timezone,slug").eq("id",orgId).is("deleted_at",null).maybeSingle();
+  if(organizationError){console.error("Organization lookup failed",organizationError.code);throw new Error("Unable to load organization");}
+  if(!organization)notFound();
+  const contact={...contactRow,organizations:organization};
+  const owner=["owner","admin"].includes(membership.role);
+  const synthetic=isDocumentStaging()&&owner&&/@(?:example\.com|example\.invalid)$/i.test(contact.email||"")&&/test|synthetic|demo|preview/i.test([contact.first_name,contact.last_name].join(" "));
   const [
     opportunities,
     stages,
@@ -145,7 +154,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
       .order("created_at", { ascending: false }),
     supabase
       .from("proposal_items")
-      .select("id,proposal_id,name,quantity,unit_price")
+      .select(isDocumentStaging()?"id,proposal_id,name,quantity,unit_price,is_optional,is_selected,studio_choice_kind":"id,proposal_id,name,quantity,unit_price")
       .eq("organization_id", orgId),
     supabase
       .from("contracts")
@@ -191,7 +200,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
       .limit(50),
     supabase
       .from("activity_logs")
-      .select("id,action,summary,created_at")
+      .select("id,entity_id,action,summary,created_at")
       .eq("organization_id", orgId)
       .eq("contact_id", contact.id)
       .order("created_at", { ascending: false })
@@ -227,7 +236,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
     activity: activity.data || [],
     files: files.data || [],
   };
-  const {data:builderQuotes}=isDocumentStaging()?await supabase.from("proposals").select("id,studio_request_id,studio_deposit_bps").eq("organization_id",orgId).eq("contact_id",contact.id):{data:[]};
+  const {data:builderQuotes}=isDocumentStaging()?await supabase.from("proposals").select("id,version,studio_request_id,studio_deposit_bps").eq("organization_id",orgId).eq("contact_id",contact.id):{data:[]};
   const {data:catalog}=isDocumentStaging()?await supabase.from("packages").select("id,name,description,price,details").eq("organization_id",orgId).eq("is_active",true).order("name"):{data:[]};
   const currentOpportunity = data.opportunities[0];
   const project = data.projects[0];
@@ -237,9 +246,10 @@ export default async function ContactWorkspace({ params, searchParams }) {
       !data.contracts.some((contract) => contract.proposal_id === item.id),
   );
   const signedContract = data.contracts.find(
-    (item) => item.status === "accepted",
+    (item) => item.status === "accepted" && (!isDocumentStaging()||!data.invoices.some(i=>i.contract_id===item.id)),
   );
 
+  const qaContracts=new Set(data.activity.filter(x=>x.action==="contract.qa_simulated").map(x=>x.entity_id));
   const invoiceQuote=builderQuotes?.find(q=>q.id===signedContract?.proposal_id);
   return (
     <main
@@ -332,7 +342,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
               {data.proposals.map((proposal) => (
                 <div
                   key={proposal.id}
-                  className="py-3 flex items-center gap-3"
+                  className="py-3 flex flex-wrap items-center gap-3"
                   style={{ borderBottom: `1px solid ${C.line}` }}
                 >
                   <div className="flex-1">
@@ -345,7 +355,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
                     </p>
                   </div>
                   <Badge>{proposal.status}</Badge>
-                  {isDocumentStaging()&&contact.organizations.slug==="the-story-room"&&["sent","viewed"].includes(proposal.status)&&builderQuotes?.some(q=>q.id===proposal.id&&q.studio_request_id)&&<form action={acceptInternalBuilderQuote}><input type="hidden" name="contactId" value={contact.id}/><input type="hidden" name="proposalId" value={proposal.id}/><button className="rounded-full px-3 py-2 text-xs font-semibold border">Accept internally</button></form>}
+                  {isDocumentStaging()&&owner&&(contact.organizations.slug==="the-story-room"||synthetic)&&["sent","viewed"].includes(proposal.status)&&builderQuotes?.some(q=>q.id===proposal.id&&q.studio_request_id)&&<InternalQuoteChoices action={acceptInternalBuilderQuote} contactId={contact.id} proposalId={proposal.id} version={builderQuotes.find(q=>q.id===proposal.id).version} items={data.proposalItems.filter(i=>i.proposal_id===proposal.id)} story={contact.organizations.slug==="the-story-room"}/>}
                   {proposal.status === "draft" || proposal.status === "sent" ? (
                     <form action={sendProposal}>
                       <input
@@ -445,11 +455,12 @@ export default async function ContactWorkspace({ params, searchParams }) {
                     </p>
                     <p className="text-xs mt-1" style={{ color: C.muted }}>
                       {contract.signed_at
-                        ? `Signed ${date(contract.signed_at)}`
+                        ? `${qaContracts.has(contract.id)?"QA simulated":"Signed"} ${date(contract.signed_at)}`
                         : `Created ${date(contract.created_at)}`}
                     </p>
                   </div>
                   <Badge>{contract.status}</Badge>
+                  {synthetic&&["sent","viewed"].includes(contract.status)&&builderQuotes?.some(q=>q.id===contract.proposal_id&&q.studio_request_id)&&<form action={simulateContractAndInvoice}><input type="hidden" name="contactId" value={contact.id}/><input type="hidden" name="contractId" value={contract.id}/><label className="block text-xs"><input type="checkbox" name="confirm" required/> Test only, no client signature</label><button className="rounded-full px-3 py-2 text-xs font-semibold border">Simulate signing & create invoice</button></form>}
                   {["draft", "sent"].includes(contract.status) ? (
                     <form action={sendContract}>
                       <input
@@ -552,7 +563,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
                   ) : null}
                 </div>
               ))}
-              {signedContract ? (
+              {signedContract && (!isDocumentStaging()||owner) && !data.invoices.some(i=>i.contract_id===signedContract.id) ? (
                 <form
                   action={createInvoice}
                   className="mt-5 grid sm:grid-cols-2 gap-3"

@@ -428,12 +428,22 @@ export async function acceptInternalBuilderQuote(formData){
  if(!isDocumentStaging())throw Error("Staging only");
  const contactId=String(formData.get("contactId")||""),proposalId=String(formData.get("proposalId")||"");
  const {supabase}=await requireUser();
- const {data:q}=await supabase.from("proposals").select("id,organization_id,version,studio_request_id,organizations!inner(slug)").eq("id",proposalId).eq("contact_id",contactId).maybeSingle();
- if(!q?.studio_request_id||q.organizations?.slug!=="the-story-room")fail(contactId,"Internal quote not found.");
+ const {data:q}=await supabase.from("proposals").select("id,organization_id,version,studio_request_id").eq("id",proposalId).eq("contact_id",contactId).maybeSingle();
+ if(!q?.studio_request_id)fail(contactId,"Quote not found.");
  await requireOrganizationMembership(q.organization_id,["owner","admin"]);
- const {data:items,error:itemsError}=await supabase.from("proposal_items").select("id").eq("proposal_id",proposalId).eq("is_optional",true).eq("is_selected",true);
- if(itemsError)fail(contactId,"Could not load quote choices.");
- const {error}=await supabase.rpc("studio_select_builder_quote",{target_proposal_id:proposalId,expected_version:q.version,selected_optional_ids:items.map(i=>i.id),accept_quote:true});
+ const {data:org}=await supabase.from("organizations").select("slug").eq("id",q.organization_id).single();
+ const {error}=await supabase.rpc(org?.slug==="the-story-room"?"studio_select_builder_quote":"studio_qa_select_quote",{target_proposal_id:proposalId,expected_version:Number(formData.get("version")),selected_optional_ids:formData.getAll("optionalId").map(String),accept_quote:formData.get("intent")==="accept"});
  if(error)fail(contactId,error.message);
  refresh(contactId);
+}
+export async function simulateContractAndInvoice(formData){
+ if(!isDocumentStaging()||formData.get("confirm")!=="on")throw Error("Explicit staging confirmation required");
+ const contactId=String(formData.get("contactId")||""),contractId=String(formData.get("contractId")||"");
+ const {supabase}=await requireUser();
+ const {data:c}=await supabase.from("contracts").select("organization_id").eq("id",contractId).eq("contact_id",contactId).maybeSingle();
+ if(!c)fail(contactId,"Contract not found.");
+ await requireOrganizationMembership(c.organization_id,["owner","admin"]);
+ const {error}=await supabase.rpc("studio_qa_sign_and_invoice",{target_contract_id:contractId,request_id:crypto.randomUUID()});
+ if(error)fail(contactId,error.message);
+ refresh(contactId);redirect("/documents?workspace="+c.organization_id);
 }

@@ -71,6 +71,7 @@ export default function ClientApp({
         style={{ background: C.charcoal }}
       >
         <PortalSidebar
+          businessName={studioIdentity(state.studioSettings).businessName}
           page={page}
           setPage={setPage}
           clientName={selectedBundle.client.name}
@@ -86,6 +87,7 @@ export default function ClientApp({
             style={{ background: C.charcoal }}
           >
             <PortalSidebar
+          businessName={studioIdentity(state.studioSettings).businessName}
               page={page}
               setPage={(nextPage) => {
                 setPage(nextPage);
@@ -207,6 +209,7 @@ export default function ClientApp({
 }
 
 function PortalSidebar({
+  businessName,
   page,
   setPage,
   clientName,
@@ -216,12 +219,12 @@ function PortalSidebar({
   return (
     <>
       <div className="mb-8 px-1">
-        <p className="ecc-display text-white text-2xl leading-none">EC</p>
+        <p className="ecc-display text-white text-2xl leading-none">{businessName==="The Story Room"?"SR":"EC"}</p>
         <p
           className="text-[10px] uppercase tracking-[0.35em]"
           style={{ color: C.taupe }}
         >
-          Creative Studios
+          {businessName==="The Story Room"?"The Story Room":"Creative Studios"}
         </p>
       </div>
       <nav className="space-y-1 flex-1">

@@ -178,3 +178,13 @@ Merged `origin/feat/frost-workspace-foundation` into `cursor/demo-ux-pass-eb7e` 
 - SQL rollback checks passed for Story Room and EC client ownership/selection and actual invoice creation from accepted terms; pricing smoke passed. No production changes. Authenticated hosted browser QA remains pending.
 
 - Applied and verified both migrations only in dedicated ec-studio-os staging; tracked migration versions 20261222031810 and 20261222031816. Both new database suites passed after application. No synthetic rows retained from SQL tests.
+
+
+## 2026-12-21 — browser QA P0 remediation
+
+- Diagnosed contact 404 via Supabase edge logs: contact embed returned HTTP 300 while contact list returned 200. Replaced contact/organization embeds with separately RLS-scoped reads and meaningful error paths. Did the same for portal memberships and client documents.
+- Owner/admin-only staging simulation enables explicit synthetic-contact acceptance, then atomic test contract acceptance and quote-derived invoice enrollment. No client signature record, live automation, email or payment. Actual signed contracts still require owner review via create invoice. Added internal package selection, catalog panel, role-gated invoice creation, and QA reference/choice controls.
+- Story Room reload URL, portal sidebar, dashboard monogram and newly generated demo contract clauses corrected. Packet identifiers intentionally remain document-specific: demo human-readable fixture ID and persisted UUID avoid collisions; same schema/version. Existing production stays unchanged.
+- QA rollback suite verifies invoice amounts, deposit, retry, approval gate and no fabricated signature.
+
+- Installed QA-only migration 20261222033150 on isolated staging and reran EC and Story Room rollback suites successfully. No client signatures or data retained by tests.

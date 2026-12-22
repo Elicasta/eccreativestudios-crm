@@ -29,6 +29,7 @@ export async function middleware(request) {
   // Provider operations stay disabled until test-mode credentials are installed.
   if (isStudioStaging) {
     const path = request.nextUrl.pathname;
+    if(request.method==="OPTIONS"&&!path.startsWith("/api")&&!path.startsWith("/payments")&&!path.startsWith("/inquiry"))return new NextResponse(null,{status:204,headers:{Allow:"GET, HEAD, POST, OPTIONS"}});
     if (path.startsWith("/api/") || path === "/api" || path.startsWith("/payments") || path.startsWith("/inquiry")) {
       return new NextResponse("Provider operations are disabled in EC Studio OS staging", { status: 503 });
     }

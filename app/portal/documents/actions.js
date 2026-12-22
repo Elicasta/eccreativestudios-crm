@@ -12,5 +12,5 @@ export async function acceptStudioQuote(form){
  const save=form.get("intent")==="save";
  if(save&&!quote?.studio_request_id)notFound();
  const {error}=quote?.studio_request_id?await supabase.rpc("studio_select_builder_quote",{target_proposal_id:id,expected_version:version,selected_optional_ids:ids,accept_quote:!save}):await supabase.rpc("studio_accept_quote",{target_proposal_id:id,expected_version:version,selected_optional_ids:ids});
- redirect("/portal/documents/quote/"+id+(error?"?error=Unable+to+save+or+accept.+Refresh+or+contact+the+studio.":""));
+ redirect("/portal/documents/quote/"+id+(error?"?error="+encodeURIComponent(error.code==="P0001"?error.message:"Unable to save or accept. Refresh or contact the studio."):""));
 }

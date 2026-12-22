@@ -1379,7 +1379,7 @@ function DashboardPage({
                     Studio
                   </p>
                   <div>
-                    <p className="ecc-display text-6xl leading-none">EC</p>
+                    <p className="ecc-display text-6xl leading-none">{studio.businessName==="The Story Room"?"SR":"EC"}</p>
                     <p className="text-sm mt-3" style={{ color: C.cream }}>
                       {studio.place}
                     </p>

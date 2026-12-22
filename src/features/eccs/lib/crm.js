@@ -216,6 +216,11 @@ const DEFAULT_CONTRACT_CLAUSES = [
   },
 ];
 
+const contractClausesForStudio=state=>state.studioSettings?.businessName==="The Story Room"?[
+ {id:"scope",title:"1. Scope of Services",body:"The Story Room provides the guest storytelling and recording services described in the accepted quote. Demo only."},
+ {id:"payment",title:"2. Payment Schedule",body:"The agreed deposit and remaining balance follow the internal invoice schedule."},
+ {id:"delivery",title:"3. Story Delivery",body:"Delivery format and timing follow the accepted quote."},
+]:DEFAULT_CONTRACT_CLAUSES.map(clause=>({...clause}));
 export const PIPELINE_STAGES = [
   { key: "new_inquiry", label: "New Inquiry" },
   { key: "needs_review", label: "Needs Review" },
@@ -1555,7 +1560,7 @@ export function crmReducer(state, action) {
         tax: 0,
         notes:
           buildQuoteNotesFromInquiry(bundle.inquiry, pkg) ||
-          "Drafted inside EC Creative Studios CRM.",
+          `Drafted inside ${state.studioSettings?.businessName||"EC Creative Studios"} CRM.`,
         expirationDate: "",
         createdAt: dayStamp(),
         sentAt: "",
@@ -1891,7 +1896,7 @@ export function crmReducer(state, action) {
           sentAt: "",
           signedAt: "",
           signerName: "",
-          clauses: DEFAULT_CONTRACT_CLAUSES.map((clause) => ({ ...clause })),
+          clauses: contractClausesForStudio(state),
         };
 
         const existingDepositInvoice = bundle.invoices.find(
@@ -1988,7 +1993,7 @@ export function crmReducer(state, action) {
         sentAt: "",
         signedAt: "",
         signerName: "",
-        clauses: DEFAULT_CONTRACT_CLAUSES.map((clause) => ({ ...clause })),
+        clauses: contractClausesForStudio(state),
       };
       return withActivity(
         {
@@ -2603,7 +2608,7 @@ export function crmReducer(state, action) {
             sentAt: "",
             signedAt: "",
             signerName: "",
-            clauses: DEFAULT_CONTRACT_CLAUSES.map((clause) => ({ ...clause })),
+            clauses: contractClausesForStudio(state),
           };
           working = {
             ...working,

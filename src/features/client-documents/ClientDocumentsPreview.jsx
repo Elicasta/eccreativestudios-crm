@@ -13,17 +13,18 @@ export default function ClientDocumentsPreview(){
  const [tab,setTab]=useState("quote");
  const [choices,setChoices]=useState(initial);
  const [hydrated,setHydrated]=useState(false);
+ const [savedNotice,setSavedNotice]=useState(false);
  useEffect(()=>{let saved=initial();try{saved=restoreDemo(localStorage.getItem(storageKey))}catch{};const selected=new URLSearchParams(window.location.search).get("workspace")==="story"?"story":"eccs";setChoices(saved);setBrand(selected);setStaff(selected==="story");setTab(saved[selected].accepted?"invoice":"quote");setHydrated(true)},[]);
  useEffect(()=>{if(hydrated)try{localStorage.setItem(storageKey,JSON.stringify(choices))}catch{}},[choices,hydrated]);
  const doc=documents[brand], current=choices[brand];
  const totals=current.accepted||quoteTotals(doc,current.packageId,current.extras);
- const update=patch=>setChoices(old=>({...old,[brand]:{...old[brand],...patch}}));
+ const update=patch=>{setSavedNotice(false);setChoices(old=>({...old,[brand]:{...old[brand],...patch}}));};
  const accept=()=>{if(current.accepted)return;const accepted=createAcceptedSnapshot(doc,current.packageId,current.extras);update({accepted,workflow:newWorkflow(brand,doc.number,accepted)});setStaff(brand==="story");setTab("invoice")};
  const command=(input,actor)=>update({workflow:workflowCommand(current.workflow,input,actor)});
  return <main className={styles.root} style={{"--paper":doc.theme.paper,"--ink":doc.theme.ink,"--muted":doc.theme.muted,"--line":doc.theme.line,"--accent":doc.theme.accent,"--panel":doc.theme.panel}}>
    <nav className={styles.previewBar} aria-label="Preview controls">
      <a href={"/demo?workspace="+brand}>← CRM</a><span>PRIVATE DESIGN PREVIEW</span>
-     <div className={styles.toggle}>{Object.entries(documents).map(([id,d])=><button key={id} aria-pressed={brand===id} onClick={()=>{setBrand(id);setStaff(id==="story");setTab(choices[id].accepted?"invoice":"quote")}}>{d.brand}</button>)}</div>
+     <div className={styles.toggle}>{Object.entries(documents).map(([id,d])=><button key={id} aria-pressed={brand===id} onClick={()=>{setBrand(id);setStaff(id==="story");setTab(choices[id].accepted?"invoice":"quote");const url=new URL(window.location.href);url.searchParams.set("workspace",id);window.history.replaceState(null,"",url)}}>{d.brand}</button>)}</div>
      <button className={styles.reset} onClick={()=>setStaff(s=>!s)} aria-pressed={staff||brand==="story"} disabled={brand==="story"}>{brand==="story"?"Internal workspace":staff?"Client view":"Studio workflow"}</button><button className={styles.reset} onClick={()=>{setChoices(initial());setTab("quote")}}>Reset demo</button>
    </nav>
    <div className={styles.shell}>
@@ -60,6 +61,7 @@ export default function ClientDocumentsPreview(){
       <div className={styles.total}><span>Total</span><strong>{money(totals.total)}</strong></div>
       <div className={styles.summaryLine}><span>Reservation deposit</span><strong>{money(totals.deposit)}</strong></div><div className={styles.summaryLine}><span>Remaining balance</span><span>{money(totals.remaining)}</span></div>
       {tab==="quote"?<button className={styles.primary} onClick={current.accepted?()=>setTab("invoice"):accept}>{current.accepted?"View invoice":brand==="story"?"Create internal invoice":"Accept proposal"}</button>:<div className={styles.pending}>{current.accepted?workflowLabel(current.workflow):"Preview only · proposal not accepted"}</div>}
+      {tab==="quote"&&!current.accepted&&<><button className={styles.reset} onClick={()=>{try{localStorage.setItem(storageKey,JSON.stringify(choices));setSavedNotice(true)}catch{setSavedNotice(false)}}}>Save choices</button>{savedNotice&&<p role="status" className={styles.note}>Choices saved.</p>}</>}
       <p className={styles.note}>{tab==="quote"?(brand==="story"?"Staff-only quote drafting and invoice approval.":"Accept when it feels right. Your selections will be saved for this demo."):"No real invoice was created. No payment has been collected."}</p>
      </aside>
     </div>

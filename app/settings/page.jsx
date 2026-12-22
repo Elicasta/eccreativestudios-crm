@@ -1,3 +1,4 @@
+import {isDocumentStaging} from "@/lib/document-staging";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -17,6 +18,7 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/supabase/auth";
 
 import {
+  saveCatalogItem,
   createAutomation,
   createEmailTemplate,
   createQuestionnaire,
@@ -112,6 +114,7 @@ export default async function SettingsPage({ searchParams }) {
       .eq("organization_id", orgId)
       .order("name"),
   ]);
+  const {data:catalog,error:catalogError}=isDocumentStaging()?await supabase.from("packages").select("id,name,description,price,details,is_active").eq("organization_id",orgId).order("name"):{data:[]};
   const env = getServerEnv();
   return (
     <main
@@ -149,7 +152,13 @@ export default async function SettingsPage({ searchParams }) {
             {query.error}
           </div>
         ) : null}
-        <div className="mt-8 grid lg:grid-cols-2 gap-5">
+        {isDocumentStaging()&&<div className="mt-8"><Panel title="Packages & add-ons" icon={Package}>
+  {catalogError&&<p role="alert">Could not load catalog.</p>}
+  {(catalog||[]).map(item=><div key={item.id} className="border-b py-3"><form action={saveCatalogItem} className="grid sm:grid-cols-5 gap-2"><input type="hidden" name="organizationId" value={orgId}/><input type="hidden" name="id" value={item.id}/><label className="text-xs">Name<input className="settings-field" name="name" required defaultValue={item.name}/></label><label className="text-xs">Type<select className="settings-field" name="kind" defaultValue={item.details?.studioQuoteKind||"package"}><option value="package">Package</option><option value="addon">Add-on</option></select></label><label className="text-xs">Price<input type="number" min="0" step=".01" className="settings-field" name="price" required defaultValue={item.price}/></label><label className="text-xs">Description<input className="settings-field" name="description" defaultValue={item.description||""}/></label><div className="text-xs"><label><input type="checkbox" name="active" defaultChecked={item.is_active}/> Active</label><button disabled={!["owner","admin"].includes(membership.role)} className="block border rounded-full px-3 py-2 mt-2">Save</button></div></form></div>)}
+  {["owner","admin"].includes(membership.role)&&<form action={saveCatalogItem} className="grid sm:grid-cols-5 gap-2 mt-4"><input type="hidden" name="organizationId" value={orgId}/><label className="text-xs">Name<input className="settings-field" name="name" required/></label><label className="text-xs">Type<select className="settings-field" name="kind"><option value="package">Package</option><option value="addon">Add-on</option></select></label><label className="text-xs">Price<input type="number" min="0" step=".01" className="settings-field" name="price" required/></label><label className="text-xs">Description<input className="settings-field" name="description"/></label><div className="text-xs"><input type="hidden" name="active" value="on"/><button className="border rounded-full px-3 py-2 mt-5">Add item</button></div></form>}
+  <p className="text-xs mt-3">Catalog edits apply to new quotes only. Existing quote prices stay frozen.</p>
+ </Panel></div>}
+ <div className="mt-8 grid lg:grid-cols-2 gap-5">
           <Panel title="Business profile" icon={Building2}>
             <form action={updateBusiness} className="grid sm:grid-cols-2 gap-4">
               <input type="hidden" name="organizationId" value={orgId} />

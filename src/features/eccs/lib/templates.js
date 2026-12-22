@@ -47,6 +47,7 @@ export const WEDDING_CONTRACT_MODULES = [
 
 export function contractTemplateForSession(sessionType = "") {
   const value = String(sessionType || "").toLowerCase();
+  if(value.includes("story")) return "Storytelling Service Agreement";
   if (value.includes("wedding")) return "Wedding Photography Contract";
   if (value.includes("maternity")) return "Maternity Session Contract";
   if (value.includes("brand")) return "Branding Agreement";

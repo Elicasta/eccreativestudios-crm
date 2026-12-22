@@ -1,5 +1,6 @@
 "use server";
 
+import {isDocumentStaging} from "@/lib/document-staging";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -45,6 +46,7 @@ export async function updateBusiness(formData) {
 }
 
 export async function inviteTeamMember(formData) {
+  if(isDocumentStaging())fail("Team invitations are disabled during staging QA.",String(formData.get("organizationId")||""));
   const organizationId = String(formData.get("organizationId") || "");
   const email = String(formData.get("email") || "")
     .trim()
@@ -187,6 +189,7 @@ export async function createAutomation(formData) {
 }
 
 export async function toggleAutomation(formData) {
+  if(isDocumentStaging()&&formData.get("enable")==="true")fail("Live automation is disabled during staging QA.",String(formData.get("organizationId")||""));
   const organizationId = String(formData.get("organizationId") || "");
   const automationId = String(formData.get("automationId") || "");
   const enable = String(formData.get("enable") || "false") === "true";
@@ -202,4 +205,16 @@ export async function toggleAutomation(formData) {
     .eq("id", automationId);
   if (error) fail(error.message, organizationId);
   refresh();
+}
+
+export async function saveCatalogItem(formData){
+ if(!isDocumentStaging())throw Error("Staging only");
+ const org=String(formData.get("organizationId")||""),id=String(formData.get("id")||""),name=String(formData.get("name")||"").trim(),kind=String(formData.get("kind")||""),price=String(formData.get("price")||""),description=String(formData.get("description")||"").trim();
+ if(!name||name.length>180||description.length>2000||!["package","addon"].includes(kind)||!/^\d{1,7}(\.\d{1,2})?$/.test(price)||Number(price)>1000000)fail("Invalid catalog item.",org);
+ const {supabase}=await requireOrganizationMembership(org,["owner","admin"]);
+ let details={studioQuoteKind:kind};
+ if(id){const {data:item}=await supabase.from("packages").select("details").eq("id",id).eq("organization_id",org).maybeSingle();if(!item)fail("Catalog item not found.",org);details={...item.details,studioQuoteKind:kind};}
+ const values={name,description:description||null,price:Number(price),is_active:formData.get("active")==="on",details};
+ const {error}=id?await supabase.from("packages").update(values).eq("id",id).eq("organization_id",org):await supabase.from("packages").insert({...values,organization_id:org});
+ if(error)fail(error.message,org);refresh();
 }

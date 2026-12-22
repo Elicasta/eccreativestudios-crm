@@ -12,15 +12,22 @@ export const metadata = { title: "Client portal · EC Creative Studios" };
 export default async function PortalPage({ searchParams }) {
   const params = await searchParams;
   const { supabase, user } = await requireUser();
-  const { data: membership } = await supabase
+  const { data: membershipRow,error:membershipError } = await supabase
     .from("client_portal_memberships")
     .select(
-      "organization_id, contact_id, organizations(id,name,slug,currency,timezone,branding), contacts(id,first_name,last_name,email,phone,preferences)",
+      "organization_id,contact_id",
     )
     .eq("user_id", user.id)
     .eq("status", "active")
     .limit(1)
     .maybeSingle();
+  if(membershipError){console.error("Portal membership lookup failed",membershipError.code);throw Error("Unable to load portal membership");}
+  let membership=null;
+  if(membershipRow){
+   const [{data:organization,error:orgError},{data:contact,error:contactError}]=await Promise.all([supabase.from("organizations").select("id,name,slug,currency,timezone,branding").eq("id",membershipRow.organization_id).maybeSingle(),supabase.from("contacts").select("id,first_name,last_name,email,phone,preferences").eq("id",membershipRow.contact_id).eq("organization_id",membershipRow.organization_id).is("deleted_at",null).maybeSingle()]);
+   if(orgError||contactError)throw Error("Unable to load portal workspace");
+   if(organization&&contact)membership={...membershipRow,organizations:organization,contacts:contact};
+  }
   if (!membership?.contacts || !membership?.organizations) {
     const { data: staffMembership } = await supabase
       .from("organization_members")
@@ -30,6 +37,7 @@ export default async function PortalPage({ searchParams }) {
       .limit(1)
       .maybeSingle();
     const appUrl = getServerEnv().NEXT_PUBLIC_APP_URL;
+    if(staffMembership&&isDocumentStaging())redirect("/");
     if (staffMembership && appUrl) redirect(appUrl);
     return (
       <main

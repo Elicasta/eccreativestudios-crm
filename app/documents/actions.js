@@ -21,5 +21,5 @@ export async function invoiceAction(form){
   if(action==="verify_transfer"&&(!Number.isSafeInteger(input.amountCents)||input.amountCents<=0))redirect("/documents?workspace="+org+"&error=Invalid+amount");
   result=await supabase.rpc("studio_invoice_command",{target_invoice_id:invoice,request_id:id,action_name:action,input});
  }else notFound();
- redirect("/documents?workspace="+org+(result.error?"&error="+encodeURIComponent("The action was not completed. Check the invoice status, signed contract and amounts."):""));
+ redirect("/documents?workspace="+org+(result.error?"&error="+encodeURIComponent(result.error.code==="P0001"?result.error.message:"The action was not completed. Check the invoice status and try again."):""));
 }
