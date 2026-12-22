@@ -125,3 +125,9 @@ Merged `origin/feat/frost-workspace-foundation` into `cursor/demo-ux-pass-eb7e` 
 - Initialized EC Creative Studios and The Story Room with their separate default lifecycle pipelines and lead sources. No real clients imported. Owner membership must be bound to the verified owner account after Auth user creation; All Businesses requires owner membership in both.
 - Branch `feat/ec-studio-os-backend` is based on merged main (`35dd73dc`). Live staging requires Vercel Preview, `EC_STUDIO_OS_STAGING=true`, and the exact isolated database URL. All other previews retain the synthetic read-only guard. Staging provider routes are disabled; server key, Stripe, email, webhook and scheduler integrations remain pending. Do not reuse production credentials.
 - The CRM prototype and booking gates are unchanged. The staging backend is not a migration of localStorage demo records and is not production-ready. Auth provisioning, RLS role-matrix testing, portal interaction tests and production readiness remain outstanding.
+
+### Owner onboarding verification
+
+- Prepared an expiring one-time enrollment for the requested owner identity in a private staging-only schema. The enrollment assigns active owner memberships in both businesses only after the Auth user is verified. It cannot be called through the Data API. No password or email is committed to this public repository.
+- Transactional test passed: an unconfirmed synthetic identity received zero memberships; email confirmation granted exactly two owner memberships, consumed the enrollment, and the test transaction rolled back. An unassigned signed-in identity sees zero organizations.
+- Verified a protected staging preview served the configured login page, redirected unauthenticated access to login, and blocked provider routes (503). Real owner login and client portal workflows still require an Auth account and new server-only credentials. Keep the demo's synthetic workspace isolation unchanged.
