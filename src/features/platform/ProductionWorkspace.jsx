@@ -178,7 +178,7 @@ function LeadModal({ organization, sources, onClose }) {
         onClick={onClose}
       />
       <form
-        action={createLead}
+        action={async formData=>{const result=await createLead(formData);if(result?.ok)onClose();}}
         className="relative w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl bg-white p-6 sm:p-8 shadow-2xl"
       >
         <div className="flex items-center justify-between">

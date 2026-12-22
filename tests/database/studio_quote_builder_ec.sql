@@ -28,7 +28,10 @@ begin
  begin perform public.studio_select_builder_quote(q,1,array[package_id,first_pkg],false);raise exception 'Two packages allowed';exception when others then if sqlerrm='Two packages allowed' then raise;end if;end;
  p:=public.studio_select_builder_quote(q,1,array[package_id,extra],false);
  if p.total<>2000 or p.status<>'sent' then raise exception 'Save selection failed';end if;
- p:=public.studio_select_builder_quote(q,1,array[package_id,extra],true);
+ if p.version<>2 then raise exception 'Selection version not bumped';end if;
+ begin perform public.studio_select_builder_quote(q,1,array[first_pkg],false);raise exception 'Stale selection allowed';exception when others then if sqlerrm='Stale selection allowed' then raise;end if;end;
+ p:=public.studio_select_builder_quote(q,p.version,array[package_id,extra],true);
+ if p.version<>3 then raise exception 'Acceptance version not bumped';end if;
  if p.total<>2000 or p.status<>'accepted' then raise exception 'Accept failed';end if;
  begin perform public.studio_select_builder_quote(q,1,array[first_pkg],true);raise exception 'Accepted choices mutated';exception when others then if sqlerrm='Accepted choices mutated' then raise;end if;end;
  perform set_config('request.jwt.claim.sub',current_setting('test.owner'),true);

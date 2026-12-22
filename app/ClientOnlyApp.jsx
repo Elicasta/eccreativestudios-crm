@@ -11,7 +11,7 @@ const ECCSPrototype = dynamic(() => import("@/features/eccs/ECCSPrototype"), {
     >
       <div>
         <p className="text-xs tracking-[0.28em] uppercase opacity-70">
-          EC Creative Studios
+          Studio OS
         </p>
         <h1 className="mt-3 text-2xl font-semibold">Loading CRM</h1>
       </div>

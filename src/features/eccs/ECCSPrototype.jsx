@@ -62,7 +62,7 @@ function notificationTriggersFromState(state) {
   const clients = Array.isArray(state.clients) ? state.clients : [];
   const clientName = (clientId) =>
     clients.find((client) => client.id === clientId)?.name ||
-    "EC Creative Studios";
+    state.studioSettings?.businessName || "Studio OS";
   const messages = Array.isArray(state.messages) ? state.messages : [];
   const inquiries = Array.isArray(state.inquiries) ? state.inquiries : [];
   const quotes = Array.isArray(state.quotes) ? state.quotes : [];
@@ -400,6 +400,7 @@ function AllBusinesses({ onWorkspace }) {
 export default function ECCSPrototype({showDocumentPreview=false}) {
   const initialRoute = readRoute();
   const [workspace, setWorkspace] = useState(initialRoute.workspace || "eccs");
+  useEffect(() => { document.title = `Local prototype · ${workspace === "story" ? "The Story Room" : workspace === "all" ? "All Businesses" : "EC Creative Studios"}`; }, [workspace]);
 
   const onWorkspace = (next) => {
     if (!next || next === workspace) return;

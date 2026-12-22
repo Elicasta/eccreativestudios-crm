@@ -1,3 +1,5 @@
+import PendingSubmit from "@/features/client-documents/PendingSubmit";
+import InvoiceSchedule from "@/features/client-documents/InvoiceSchedule";
 import InternalQuoteChoices from "@/features/client-documents/InternalQuoteChoices";
 import StaffQuoteBuilder from "@/features/client-documents/StaffQuoteBuilder";
 import {isDocumentStaging} from "@/lib/document-staging";
@@ -250,6 +252,8 @@ export default async function ContactWorkspace({ params, searchParams }) {
   );
 
   const qaContracts=new Set(data.activity.filter(x=>x.action==="contract.qa_simulated").map(x=>x.entity_id));
+  const {data:invoiceWorkflows}=isDocumentStaging()&&owner&&data.invoices.length?await supabase.from("studio_invoice_workflows").select("invoice_id,snapshot").eq("organization_id",orgId).in("invoice_id",data.invoices.map(i=>i.id)):{data:[]};
+  const workflowByInvoice=new Map((invoiceWorkflows||[]).map(w=>[w.invoice_id,w.snapshot]));
   const invoiceQuote=builderQuotes?.find(q=>q.id===signedContract?.proposal_id);
   return (
     <main
@@ -266,6 +270,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
           <ArrowLeft className="h-4 w-4" />
           Back to CRM
         </Link>
+        {query?.saved && <p role="status" className="rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">Changes saved.</p>}
         {query?.error ? (
           <div
             role="alert"
@@ -355,7 +360,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
                     </p>
                   </div>
                   <Badge>{proposal.status}</Badge>
-                  {isDocumentStaging()&&owner&&(contact.organizations.slug==="the-story-room"||synthetic)&&["sent","viewed"].includes(proposal.status)&&builderQuotes?.some(q=>q.id===proposal.id&&q.studio_request_id)&&<InternalQuoteChoices action={acceptInternalBuilderQuote} contactId={contact.id} proposalId={proposal.id} version={builderQuotes.find(q=>q.id===proposal.id).version} items={data.proposalItems.filter(i=>i.proposal_id===proposal.id)} story={contact.organizations.slug==="the-story-room"}/>}
+                  {isDocumentStaging()&&owner&&(contact.organizations.slug==="the-story-room"||synthetic)&&["sent","viewed"].includes(proposal.status)&&builderQuotes?.some(q=>q.id===proposal.id&&q.studio_request_id)&&<InternalQuoteChoices key={proposal.id+":"+builderQuotes.find(q=>q.id===proposal.id).version} action={acceptInternalBuilderQuote} contactId={contact.id} proposalId={proposal.id} version={builderQuotes.find(q=>q.id===proposal.id).version} items={data.proposalItems.filter(i=>i.proposal_id===proposal.id)} story={contact.organizations.slug==="the-story-room"}/>}
                   {proposal.status === "draft" || proposal.status === "sent" ? (
                     <form action={sendProposal}>
                       <input
@@ -386,7 +391,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
                   name="opportunityId"
                   value={currentOpportunity?.id || ""}
                 />
-                {isDocumentStaging()?<StaffQuoteBuilder catalog={catalog||[]} requestId={crypto.randomUUID()}/>:<>
+                {isDocumentStaging()?<StaffQuoteBuilder key={data.proposals.map(p=>p.id).join(",")} catalog={catalog||[]} requestId={crypto.randomUUID()}/>:<>
                 <label className="text-xs font-medium">
                   Proposal title
                   <input
@@ -446,7 +451,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
               {data.contracts.map((contract) => (
                 <div
                   key={contract.id}
-                  className="py-3 flex items-center gap-3"
+                  className="py-3 flex flex-wrap items-center gap-3"
                   style={{ borderBottom: `1px solid ${C.line}` }}
                 >
                   <div className="flex-1">
@@ -460,7 +465,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
                     </p>
                   </div>
                   <Badge>{contract.status}</Badge>
-                  {synthetic&&["sent","viewed"].includes(contract.status)&&builderQuotes?.some(q=>q.id===contract.proposal_id&&q.studio_request_id)&&<form action={simulateContractAndInvoice}><input type="hidden" name="contactId" value={contact.id}/><input type="hidden" name="contractId" value={contract.id}/><label className="block text-xs"><input type="checkbox" name="confirm" required/> Test only, no client signature</label><button className="rounded-full px-3 py-2 text-xs font-semibold border">Simulate signing & create invoice</button></form>}
+                  {synthetic&&["sent","viewed"].includes(contract.status)&&builderQuotes?.some(q=>q.id===contract.proposal_id&&q.studio_request_id)&&<form action={simulateContractAndInvoice}><input type="hidden" name="contactId" value={contact.id}/><input type="hidden" name="contractId" value={contract.id}/><label className="block text-xs"><input type="checkbox" name="confirm" required/> Test only, no client signature</label><PendingSubmit className="rounded-full px-3 py-2 text-xs font-semibold border">Simulate signing & create invoice</PendingSubmit></form>}
                   {["draft", "sent"].includes(contract.status) ? (
                     <form action={sendContract}>
                       <input
@@ -492,7 +497,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
                     Contract title
                     <input
                       name="title"
-                      defaultValue="Photography Service Agreement"
+                      defaultValue={organization.slug==="the-story-room"?"Story Room Service Agreement":"Photography Service Agreement"}
                       className="staff-field"
                     />
                   </label>
@@ -531,7 +536,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
               {data.invoices.map((invoice) => (
                 <div
                   key={invoice.id}
-                  className="py-3 flex items-center gap-3"
+                  className="py-3 flex flex-wrap items-center gap-3"
                   style={{ borderBottom: `1px solid ${C.line}` }}
                 >
                   <div className="flex-1">
@@ -539,11 +544,12 @@ export default async function ContactWorkspace({ params, searchParams }) {
                       {invoice.number} · {invoice.kind}
                     </p>
                     <p className="text-xs mt-1" style={{ color: C.muted }}>
-                      {money(invoice.balance_due, invoice.currency)} due ·{" "}
+                      {money(invoice.total,invoice.currency)} total · {money(invoice.balance_due, invoice.currency)} outstanding ·{" "}
                       {date(invoice.due_at)}
                     </p>
                   </div>
                   <Badge>{invoice.status}</Badge>
+                  <InvoiceSchedule snapshot={workflowByInvoice.get(invoice.id)} currency={invoice.currency}/>
                   {["draft", "open"].includes(invoice.status) ? (
                     <form action={sendInvoice}>
                       <input

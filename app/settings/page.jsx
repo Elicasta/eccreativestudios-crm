@@ -1,4 +1,5 @@
 import {isDocumentStaging} from "@/lib/document-staging";
+import {loadWorkspaceMemberships} from "@/lib/supabase/workspace-memberships";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -71,15 +72,7 @@ function Connected({ value, label }) {
 export default async function SettingsPage({ searchParams }) {
   const query = await searchParams;
   const { supabase, user } = await requireUser();
-  const { data: memberships, error: membershipError } = await supabase
-    .from("organization_members")
-    .select(
-      "organization_id,role,organizations(id,name,slug,timezone,currency,sender_name,sender_email)",
-    )
-    .eq("user_id", user.id)
-    .eq("status", "active")
-    .order("created_at");
-  if (membershipError) throw new Error("Unable to load workspaces.");
+  const memberships=await loadWorkspaceMemberships(supabase,user.id);
   const selected = resolveWorkspace(memberships || [],query?.workspace);
   if (selected.kind !== "single") notFound();
   const membership = selected.membership;
@@ -144,6 +137,7 @@ export default async function SettingsPage({ searchParams }) {
             automation.
           </p>
         </header>
+        {query?.saved && <p role="status" className="rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">Changes saved.</p>}
         {query?.error ? (
           <div
             role="alert"

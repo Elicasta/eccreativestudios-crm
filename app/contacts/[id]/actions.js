@@ -19,6 +19,9 @@ function fail(contactId, message) {
 function refresh(contactId) {
   revalidatePath(`/contacts/${contactId}`);
   revalidatePath("/");
+  revalidatePath("/documents");
+  revalidatePath("/portal");
+  revalidatePath("/settings");
 }
 
 async function deliverDocumentEmail(
@@ -119,7 +122,7 @@ export async function createProposal(formData) {
     const {supabase}=await requireOrganizationMembership(organizationId,["owner","admin","manager","staff"]);
     const {error}=await supabase.rpc("studio_create_builder_quote",{org_id:organizationId,target_contact_id:contactId,target_opportunity_id:String(formData.get("opportunityId")||"")||null,proposal_title:input.title,lines:input.lines,deposit_bps:input.depositBps,request_id:String(formData.get("builderRequestId"))});
     if(error)fail(contactId,error.message);
-    refresh(contactId);return;
+    refresh(contactId);redirect(`/contacts/${contactId}?saved=quote`);
   }
   const title = String(formData.get("title") || "").trim();
   const item = String(formData.get("item") || "").trim();
@@ -434,7 +437,7 @@ export async function acceptInternalBuilderQuote(formData){
  const {data:org}=await supabase.from("organizations").select("slug").eq("id",q.organization_id).single();
  const {error}=await supabase.rpc(org?.slug==="the-story-room"?"studio_select_builder_quote":"studio_qa_select_quote",{target_proposal_id:proposalId,expected_version:Number(formData.get("version")),selected_optional_ids:formData.getAll("optionalId").map(String),accept_quote:formData.get("intent")==="accept"});
  if(error)fail(contactId,error.message);
- refresh(contactId);
+ refresh(contactId);redirect(`/contacts/${contactId}?saved=${formData.get("intent")==="accept"?"accepted":"choices"}`);
 }
 export async function simulateContractAndInvoice(formData){
  if(!isDocumentStaging()||formData.get("confirm")!=="on")throw Error("Explicit staging confirmation required");

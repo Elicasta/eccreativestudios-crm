@@ -1,4 +1,5 @@
 "use client";
+import PendingSubmit from "./PendingSubmit";
 import {useState} from "react";
 import {validateBuilder} from "./quote-builder.mjs";
 const fresh=(kind="package",selected=false)=>({kind,name:"",description:"",quantity:"1",price:"",selected,catalogId:null,saveCatalog:false});
@@ -24,6 +25,6 @@ export default function StaffQuoteBuilder({catalog=[],requestId}){
  <div className="flex flex-wrap gap-2">{[["package","Add package"],["addon","Add optional extra"],["required","Add required line"]].map(([kind,label])=><button key={kind} type="button" disabled={lines.length>=30} className="border rounded-full px-3 py-2 text-xs" onClick={()=>setLines(old=>[...old,fresh(kind,kind==="required"||(kind==="package"&&!old.some(l=>l.kind==="package")))])}>{label}</button>)}</div>
  <label className="block text-xs">Deposit percentage<input type="number" required min="0" max="100" step=".01" className="staff-field" value={depositPercent} onChange={e=>setDeposit(e.target.value)}/></label>
  {result?<div className="rounded-xl bg-[#f5f0e7] p-3 text-sm space-y-1"><p>Starting total: <strong>{money(result.totalCents)}</strong></p><p>Deposit: {money(result.depositCents)}</p><p>Balance: {money(result.remainingCents)}</p></div>:<p className="text-xs text-gray-500">{error}</p>}
- <button disabled={!result} className="w-full rounded-full py-2.5 text-sm font-semibold bg-[#213029] text-white disabled:opacity-40">Create proposal</button>
+ <PendingSubmit disabled={!result} className="w-full rounded-full py-2.5 text-sm font-semibold bg-[#213029] text-white">Create proposal</PendingSubmit>
  </div>;
 }

@@ -5468,7 +5468,7 @@ function ContractsPage({ state, selectedBundle, actions, setPage }) {
                   className="text-[10px] uppercase tracking-[0.4em] mb-3"
                   style={{ color: C.taupe }}
                 >
-                  EC Creative Studios
+                  {studioIdentity(state.studioSettings).businessName}
                 </p>
                 <p className="ecc-display text-4xl" style={{ color: C.ink }}>
                   {contract.templateName}
@@ -5619,11 +5619,11 @@ function ContractsPage({ state, selectedBundle, actions, setPage }) {
                       className="ecc-display text-2xl italic"
                       style={{ color: C.ink }}
                     >
-                      EC Creative Studios
+                      {studioIdentity(state.studioSettings).businessName}
                     </p>
                   </div>
                   <p className="text-xs mt-2" style={{ color: C.taupe }}>
-                    Photographer · {contract.createdAt}
+                    Studio · {contract.createdAt}
                   </p>
                 </div>
               </div>

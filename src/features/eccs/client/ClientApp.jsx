@@ -164,7 +164,7 @@ export default function ClientApp({
             <PaymentsPage selectedBundle={selectedBundle} actions={actions} />
           )}
           {page === "gallery" && (
-            <GalleryPage selectedBundle={selectedBundle} />
+            <GalleryPage selectedBundle={selectedBundle} story={studioIdentity(state.studioSettings).businessName === "The Story Room"} />
           )}
         </div>
       </main>
@@ -1186,7 +1186,7 @@ function PlanPage({ selectedBundle }) {
   );
 }
 
-function GalleryPage({ selectedBundle }) {
+function GalleryPage({ selectedBundle, story }) {
   const session = selectedBundle.session;
   const delivered = session?.galleryStatus === "delivered";
   const galleryLink = selectedBundle.portal?.galleryLink;
@@ -1195,7 +1195,7 @@ function GalleryPage({ selectedBundle }) {
     return (
       <div className="space-y-4">
         <p className="ecc-display text-3xl" style={{ color: C.ink }}>
-          Gallery
+          {story ? "Delivery" : "Gallery"}
         </p>
         <LockedCard body="Your gallery will be available here 2-3 weeks after your session." />
       </div>
@@ -1206,7 +1206,7 @@ function GalleryPage({ selectedBundle }) {
     return (
       <div className="space-y-4">
         <p className="ecc-display text-3xl" style={{ color: C.ink }}>
-          Your Gallery
+          {story ? "Your Story" : "Your Gallery"}
         </p>
         <Card className="p-10 text-center">
           <ImageIcon size={24} color={C.taupe} className="mx-auto mb-3" />
@@ -1222,12 +1222,12 @@ function GalleryPage({ selectedBundle }) {
   return (
     <div className="space-y-4">
       <p className="ecc-display text-3xl" style={{ color: C.ink }}>
-        Your Gallery
+        {story ? "Your Story" : "Your Gallery"}
       </p>
       <LinkPreviewCard
         link={galleryLink}
-        fallbackTitle="Your Gallery"
-        helperText="Preview image is pulled from the gallery link when Pixieset exposes one."
+        fallbackTitle={story ? "Your Story" : "Your Gallery"}
+        helperText={story ? "Preview of your story delivery link." : "Preview image is pulled from the gallery link when Pixieset exposes one."}
       />
       <a
         href={galleryLink.url}
@@ -1236,9 +1236,9 @@ function GalleryPage({ selectedBundle }) {
         className="w-full block text-center py-2.5 rounded-xl text-sm font-medium text-white"
         style={{ background: C.forest }}
       >
-        Open Gallery
+        {story ? "Open Story" : "Open Gallery"}
       </a>
-      {selectedBundle.portal?.printStoreLink && (
+      {!story && selectedBundle.portal?.printStoreLink && (
         <a
           href={selectedBundle.portal.printStoreLink}
           target="_blank"
@@ -1246,7 +1246,7 @@ function GalleryPage({ selectedBundle }) {
           className="w-full block text-center py-2.5 rounded-xl text-sm font-medium"
           style={{ background: C.cream, color: C.ink }}
         >
-          Print Your Album / Shop Your Gallery
+          Print Your Album / Shop {story ? "Your Story" : "Your Gallery"}
         </a>
       )}
     </div>

@@ -29,6 +29,8 @@ begin
  w:=public.studio_invoice_command(e,key,'approve','{}');
  if w.state<>'approved' then raise exception 'approval failed';end if;
  perform public.studio_invoice_command(e,key,'approve','{}');
+ perform public.studio_invoice_command(e,gen_random_uuid(),'approve','{}');
+ if (select count(*) from public.studio_invoice_events where invoice_id=e and command='approve')<>1 then raise exception 'Approval duplicated';end if;
  begin perform public.studio_invoice_command(e,key,'report_transfer','{"reference":"DEMO-PX-TEST"}'); raise exception 'idempotency mismatch allowed'; exception when others then if sqlerrm='idempotency mismatch allowed' then raise;end if;end;
  begin perform public.studio_invoice_command(e,gen_random_uuid(),'report_transfer','{"reference":"LIVE-123"}'); raise exception 'live reference allowed'; exception when others then if sqlerrm='live reference allowed' then raise; end if; end;
  w:=public.studio_invoice_command(e,gen_random_uuid(),'report_transfer','{"reference":"DEMO-PX-TEST"}');

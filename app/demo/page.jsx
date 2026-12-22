@@ -1,7 +1,10 @@
 import ClientOnlyApp from "../ClientOnlyApp";
 import { notFound } from "next/navigation";
 
-export const metadata = { title: "Local prototype · EC Creative Studios" };
+export async function generateMetadata({ searchParams }) {
+  const {workspace} = (await searchParams) || {};
+  return {title: `Local prototype · ${workspace === "story" ? "The Story Room" : workspace === "all" ? "All Businesses" : "EC Creative Studios"}`};
+}
 
 export default function DemoPage() {
   if (

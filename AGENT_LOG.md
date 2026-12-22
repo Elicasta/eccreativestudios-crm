@@ -4,7 +4,7 @@ Development log for the EC Creative Studios CRM (`Elicasta/eccreativestudios-crm
 
 ## Current state (2026-12-21)
 
-**Latest QA branch:** `fix/grok-qa-document-ledger`. The main release is unchanged. This branch contains the staging-only quote snapshot migration and remediation described in the last entry. Database test transactions were rolled back; authenticated preview verification and migration application remain pending.
+**Latest QA branch:** `feat/ec-studio-os-backend`. QA cleanup following staging commit `71085291`: deposit/balance display, idempotent owner approval, versioned choices, workspace branding, form refresh and mobile wrapping. Production main unchanged.
 
 ### Earlier workspace baseline
 
@@ -188,3 +188,11 @@ Merged `origin/feat/frost-workspace-foundation` into `cursor/demo-ux-pass-eb7e` 
 - QA rollback suite verifies invoice amounts, deposit, retry, approval gate and no fabricated signature.
 
 - Installed QA-only migration 20261222033150 on isolated staging and reran EC and Story Room rollback suites successfully. No client signatures or data retained by tests.
+
+
+## 2026-12-21 — QA cleanup after 71085291
+
+- Staging migration `20261222035110_studio_qa_versioned_choices` applied; stale quote saves now reject and duplicate owner approval returns existing state.
+- Invoice deposit and remainder are shown using stored snapshot cents; pending UI buttons prevent repeat submit. Workspace-specific contract title, demo loading/title and gallery copy, form refresh and row wrapping improved.
+- Separate workspace membership and organization queries remove the remaining selected embeds. Synthetic QA records retained. No production migration, payment, email or Pixieset transfer.
+- Regression tests: revised quote builder, EC quote builder, and invoice workflow rollback suites passed before applying the migration. Retest hosted UI before promoting anything.

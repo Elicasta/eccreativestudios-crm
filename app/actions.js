@@ -65,6 +65,7 @@ export async function createLead(formData) {
   });
   if (error) redirect(`/?workspace=${encodeURIComponent(input.organizationId)}&error=${encodeURIComponent(error.message)}`);
   revalidatePath("/");
+  return {ok:true};
 }
 
 export async function moveOpportunity(formData) {

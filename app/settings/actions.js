@@ -216,5 +216,5 @@ export async function saveCatalogItem(formData){
  if(id){const {data:item}=await supabase.from("packages").select("details").eq("id",id).eq("organization_id",org).maybeSingle();if(!item)fail("Catalog item not found.",org);details={...item.details,studioQuoteKind:kind};}
  const values={name,description:description||null,price:Number(price),is_active:formData.get("active")==="on",details};
  const {error}=id?await supabase.from("packages").update(values).eq("id",id).eq("organization_id",org):await supabase.from("packages").insert({...values,organization_id:org});
- if(error)fail(error.message,org);refresh();
+ if(error)fail(error.message,org);refresh();revalidatePath("/contacts/[id]","page");redirect(`/settings?workspace=${org}&saved=catalog`);
 }

@@ -1,3 +1,4 @@
+import {loadWorkspaceMemberships} from "@/lib/supabase/workspace-memberships";
 import Link from "next/link";
 import {isDocumentStaging} from "@/lib/document-staging";
 import { redirect } from "next/navigation";
@@ -57,15 +58,7 @@ export default async function Page({ searchParams }) {
   if (!hasSupabaseEnv()) return <SetupRequired />;
   const params = await searchParams;
   const { supabase, user } = await requireUser();
-  const { data: memberships, error: membershipError } = await supabase
-    .from("organization_members")
-    .select(
-      "organization_id, role, organizations(id, name, slug, currency, timezone)",
-    )
-    .eq("user_id", user.id)
-    .eq("status", "active")
-    .order("created_at");
-  if (membershipError) throw new Error("Unable to load workspaces.");
+  const memberships=await loadWorkspaceMemberships(supabase,user.id);
   const workspaces = allowedWorkspaces(memberships || []);
   const selection = resolveWorkspace(workspaces, params?.workspace);
   if (selection.kind === "denied") redirect("/?error=Workspace+access+denied");
