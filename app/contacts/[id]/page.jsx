@@ -1,3 +1,4 @@
+import StaffQuoteBuilder from "@/features/client-documents/StaffQuoteBuilder";
 import {isDocumentStaging} from "@/lib/document-staging";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -21,6 +22,7 @@ import { workspaceHref, STAFF_ROLES } from "@/lib/workspaces";
 import { requireOrganizationMembership, requireUser } from "@/lib/supabase/auth";
 
 import {
+  acceptInternalBuilderQuote,
   addInternalNote,
   createContract,
   createInvoice,
@@ -95,7 +97,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
   const { data: contact } = await supabase
     .from("contacts")
     .select(
-      "id,organization_id,first_name,last_name,email,phone,kind,lifetime_value,next_follow_up_at,preferences,lead_source_id,organizations(id,name,currency,timezone)",
+      "id,organization_id,first_name,last_name,email,phone,kind,lifetime_value,next_follow_up_at,preferences,lead_source_id,organizations(id,name,currency,timezone,slug)",
     )
     .eq("id", route.id)
     .is("deleted_at", null)
@@ -225,6 +227,8 @@ export default async function ContactWorkspace({ params, searchParams }) {
     activity: activity.data || [],
     files: files.data || [],
   };
+  const {data:builderQuotes}=isDocumentStaging()?await supabase.from("proposals").select("id,studio_request_id,studio_deposit_bps").eq("organization_id",orgId).eq("contact_id",contact.id):{data:[]};
+  const {data:catalog}=isDocumentStaging()?await supabase.from("packages").select("id,name,description,price,details").eq("organization_id",orgId).eq("is_active",true).order("name"):{data:[]};
   const currentOpportunity = data.opportunities[0];
   const project = data.projects[0];
   const acceptedProposal = data.proposals.find(
@@ -236,6 +240,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
     (item) => item.status === "accepted",
   );
 
+  const invoiceQuote=builderQuotes?.find(q=>q.id===signedContract?.proposal_id);
   return (
     <main
       className="min-h-screen p-4 sm:p-8"
@@ -340,6 +345,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
                     </p>
                   </div>
                   <Badge>{proposal.status}</Badge>
+                  {isDocumentStaging()&&contact.organizations.slug==="the-story-room"&&["sent","viewed"].includes(proposal.status)&&builderQuotes?.some(q=>q.id===proposal.id&&q.studio_request_id)&&<form action={acceptInternalBuilderQuote}><input type="hidden" name="contactId" value={contact.id}/><input type="hidden" name="proposalId" value={proposal.id}/><button className="rounded-full px-3 py-2 text-xs font-semibold border">Accept internally</button></form>}
                   {proposal.status === "draft" || proposal.status === "sent" ? (
                     <form action={sendProposal}>
                       <input
@@ -370,6 +376,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
                   name="opportunityId"
                   value={currentOpportunity?.id || ""}
                 />
+                {isDocumentStaging()?<StaffQuoteBuilder catalog={catalog||[]} requestId={crypto.randomUUID()}/>:<>
                 <label className="text-xs font-medium">
                   Proposal title
                   <input
@@ -422,6 +429,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
                 >
                   Create proposal
                 </button>
+                </>}
               </form>
             </Panel>
             <Panel title="Contracts" icon={FileCheck2}>
@@ -555,7 +563,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
                     name="contractId"
                     value={signedContract.id}
                   />
-                  {isDocumentStaging()?<><p className="sm:col-span-2 text-xs">The full invoice copies the signed contract’s accepted quote and locks its pricing for approval.</p><label className="text-xs font-medium">Reservation deposit (USD)<input name="deposit" type="number" min="0" step="0.01" defaultValue="0" required className="staff-field"/></label><label className="text-xs font-medium">Due days<input name="dueDays" type="number" min="1" max="90" defaultValue="7" required className="staff-field"/></label></>:<>
+                  {isDocumentStaging()?<><p className="sm:col-span-2 text-xs">The full invoice copies the signed contract’s accepted quote and locks its pricing for approval.</p>{invoiceQuote?.studio_deposit_bps!=null?<p className="text-xs">Deposit: {invoiceQuote.studio_deposit_bps/100}% of accepted quote (locked)</p>:<label className="text-xs font-medium">Reservation deposit (USD)<input name="deposit" type="number" min="0" step="0.01" defaultValue="0" required className="staff-field"/></label>}<label className="text-xs font-medium">Due days<input name="dueDays" type="number" min="1" max="90" defaultValue="7" required className="staff-field"/></label></>:<>
                   <label className="text-xs font-medium">
                     Invoice type
                     <select name="kind" className="staff-field">

@@ -170,3 +170,9 @@ Merged `origin/feat/frost-workspace-foundation` into `cursor/demo-ux-pass-eb7e` 
 - New staging-only invoice RPC copies the accepted quote, including selected optional lines, tax/discount, quantities and explicit deposit. Enrolls the draft atomically; duplicate requests return the same invoice, conflicting terms fail. Legacy quote-linked drafts cannot enroll/open without binding. New database migration must be applied to isolated staging before authenticated preview testing; do not apply in production.
 - Shared packet schema v1 and DEMO-only references, demo persistence, audit timestamps and references, pre-acceptance invoice tab locked, Story Room sidebar/portal editor fixes and staging Pay hidden. Remaining: staff package/add-on authoring, live gateway, authenticated browser QA, full build/CI, wider Story Room template branding audit.
 - 16 offline Grok checks passed. Existing workflow and new snapshot invoice SQL regression tests passed using rollback-only transactions on isolated staging. No synthetic rows retained.
+
+
+## 2026-12-21 — staff quote builder QA
+
+- Staging-only composer reads the workspace catalog, supports reusable packages/add-ons and custom lines, exactly one default package, selected optional extras, explicit deposit percentage and idempotent creation. Client can save or accept one package; Story Room accepts internally. Quote-selected deposit is enforced when generating the invoice. Builder acceptance does not enqueue live automations.
+- SQL rollback checks passed for Story Room and EC client ownership/selection and actual invoice creation from accepted terms; pricing smoke passed. No production changes. Authenticated hosted browser QA remains pending.

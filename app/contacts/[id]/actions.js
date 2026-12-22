@@ -1,4 +1,5 @@
 "use server";
+import {validateBuilder} from "@/features/client-documents/quote-builder.mjs";
 import {isDocumentStaging} from "@/lib/document-staging";
 
 import { revalidatePath } from "next/cache";
@@ -113,6 +114,13 @@ async function deliverDocumentEmail(
 export async function createProposal(formData) {
   const contactId = String(formData.get("contactId") || "");
   const organizationId = String(formData.get("organizationId") || "");
+  if(isDocumentStaging()&&formData.has("builderPayload")){
+    let input;try{input=validateBuilder(JSON.parse(String(formData.get("builderPayload"))))}catch(e){fail(contactId,e.message)}
+    const {supabase}=await requireOrganizationMembership(organizationId,["owner","admin","manager","staff"]);
+    const {error}=await supabase.rpc("studio_create_builder_quote",{org_id:organizationId,target_contact_id:contactId,target_opportunity_id:String(formData.get("opportunityId")||"")||null,proposal_title:input.title,lines:input.lines,deposit_bps:input.depositBps,request_id:String(formData.get("builderRequestId"))});
+    if(error)fail(contactId,error.message);
+    refresh(contactId);return;
+  }
   const title = String(formData.get("title") || "").trim();
   const item = String(formData.get("item") || "").trim();
   const description = String(formData.get("description") || "").trim();
@@ -239,10 +247,13 @@ export async function createInvoice(formData) {
   const dueDays = Number(formData.get("dueDays") || 7);
   const { supabase } = await requireUser();
   if(isDocumentStaging()){
-    const deposit=String(formData.get("deposit")||"0").trim();
+    let deposit=String(formData.get("deposit")||"0").trim();
     if(!/^\d{1,8}(\.\d{1,2})?$/.test(deposit)||!Number.isInteger(dueDays)||dueDays<1||dueDays>90)fail(contactId,"Invalid deposit or due date.");
     const {data:contract}=await supabase.from("contracts").select("id,organization_id").eq("id",contractId).eq("contact_id",contactId).maybeSingle();
     if(!contract)fail(contactId,"Contract not found.");
+    const {data:linked}=await supabase.from("contracts").select("proposal_id").eq("id",contractId).single();
+    const {data:quote}=await supabase.from("proposals").select("studio_deposit_bps,total").eq("id",linked?.proposal_id).maybeSingle();
+    if(quote?.studio_deposit_bps!=null)deposit=(Math.round(Number(quote.total)*100*quote.studio_deposit_bps/10000)/100).toFixed(2);
     const {error}=await supabase.rpc("studio_create_snapshot_invoice",{target_contract_id:contractId,deposit_cents:Math.round(Number(deposit)*100),due_days:dueDays,request_id:crypto.randomUUID()});
     if(error)fail(contactId,error.message);
     refresh(contactId);redirect("/documents?workspace="+contract.organization_id);
@@ -411,4 +422,18 @@ export async function addInternalNote(formData) {
   });
   if (error) fail(contactId, error.message);
   refresh(contactId);
+}
+
+export async function acceptInternalBuilderQuote(formData){
+ if(!isDocumentStaging())throw Error("Staging only");
+ const contactId=String(formData.get("contactId")||""),proposalId=String(formData.get("proposalId")||"");
+ const {supabase}=await requireUser();
+ const {data:q}=await supabase.from("proposals").select("id,organization_id,version,studio_request_id,organizations!inner(slug)").eq("id",proposalId).eq("contact_id",contactId).maybeSingle();
+ if(!q?.studio_request_id||q.organizations?.slug!=="the-story-room")fail(contactId,"Internal quote not found.");
+ await requireOrganizationMembership(q.organization_id,["owner","admin"]);
+ const {data:items,error:itemsError}=await supabase.from("proposal_items").select("id").eq("proposal_id",proposalId).eq("is_optional",true).eq("is_selected",true);
+ if(itemsError)fail(contactId,"Could not load quote choices.");
+ const {error}=await supabase.rpc("studio_select_builder_quote",{target_proposal_id:proposalId,expected_version:q.version,selected_optional_ids:items.map(i=>i.id),accept_quote:true});
+ if(error)fail(contactId,error.message);
+ refresh(contactId);
 }

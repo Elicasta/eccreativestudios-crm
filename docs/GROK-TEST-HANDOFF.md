@@ -40,3 +40,8 @@ Use the rollback SQL tests in tests/database on the isolated ec-studio-os projec
 ### QA remediation branch
 
 Use `fix/grok-qa-document-ledger` for the next QA pass. The previous hosted preview is not proof of this branch. Confirm the deployed SHA and staging configuration before testing; never use production. The shared packet now carries schemaVersion: 1, testMode: true, quantities, unit prices, subtotal, discount, tax, total, deposit and remaining cents. Only DEMO- references are accepted. Run the new snapshot invoice SQL rollback suite after applying the migration to isolated staging; do not run against production. No external Pixieset adapter is present.
+
+
+### Builder QA
+
+Use isolated staging only. Create a synthetic test contact, add packages $895 and $1,250, add optional $125 print and deposit 30%. Open EC client quote, select $895 + $125, save without accepting, reload, then accept. Expect $1,020 total, $306 deposit and $714 balance. Sign a test contract; create the invoice from the accepted quote (not manually typed). Verify exact lines, approve, copy packet, reject LIVE-123; never create a real Pixieset invoice or send email. Story Room uses internal acceptance, no Pixieset. Run `npm test`, `npm run test:grok`, `npm run diagnostics`, and rollback SQL tests `studio_quote_builder.sql`, `studio_quote_builder_ec.sql`, `studio_snapshot_invoice.sql`, `studio_invoice_workflow.sql` on staging only. Test duplicate submit, package exclusivity, invalid price, catalog workspace isolation and reload persistence.

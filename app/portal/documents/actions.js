@@ -8,6 +8,9 @@ export async function acceptStudioQuote(form){
  const id=String(form.get("proposalId")||""),version=Number(form.get("version")),ids=form.getAll("optionalId").map(String);
  if(!uuid.test(id)||!Number.isInteger(version)||version<1||ids.length>100||ids.some(x=>!uuid.test(x)))notFound();
  const {supabase}=await requireUser();
- const {error}=await supabase.rpc("studio_accept_quote",{target_proposal_id:id,expected_version:version,selected_optional_ids:ids});
- redirect("/portal/documents/quote/"+id+(error?"?error=Unable+to+accept.+Refresh+or+contact+the+studio.":""));
+ const {data:quote}=await supabase.from("proposals").select("studio_request_id").eq("id",id).maybeSingle();
+ const save=form.get("intent")==="save";
+ if(save&&!quote?.studio_request_id)notFound();
+ const {error}=quote?.studio_request_id?await supabase.rpc("studio_select_builder_quote",{target_proposal_id:id,expected_version:version,selected_optional_ids:ids,accept_quote:!save}):await supabase.rpc("studio_accept_quote",{target_proposal_id:id,expected_version:version,selected_optional_ids:ids});
+ redirect("/portal/documents/quote/"+id+(error?"?error=Unable+to+save+or+accept.+Refresh+or+contact+the+studio.":""));
 }
