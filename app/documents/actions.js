@@ -20,6 +20,17 @@ export async function invoiceAction(form){
   const input=action==="approve"?{}:action==="report_transfer"?{reference}:{reference,amountCents:Number(form.get("amountCents")),currency:String(form.get("currency")||"").trim().toUpperCase()};
   if(action==="verify_transfer"&&(!Number.isSafeInteger(input.amountCents)||input.amountCents<=0))redirect("/documents?workspace="+org+"&error=Invalid+amount");
   result=await supabase.rpc("studio_invoice_command",{target_invoice_id:invoice,request_id:id,action_name:action,input});
+ }else if(action==="verify_zelle"||action==="reject_zelle"){
+  const reportId=String(form.get("reportId")||"");
+  if(!uuid.test(reportId))notFound();
+  if(action==="verify_zelle"){
+   const reference=String(form.get("reference")||"").trim();
+   if(!isDemoReference(reference))redirect("/documents?workspace="+org+"&error="+encodeURIComponent("Test mode requires a DEMO- bank reference."));
+   result=await supabase.rpc("studio_verify_zelle_payment",{report_id:reportId,request_id:id,bank_reference:reference,confirmed_amount_cents:Number(form.get("amountCents"))});
+  }else result=await supabase.rpc("studio_reject_zelle_payment",{report_id:reportId,request_id:id,reason:String(form.get("reason")||"")});
+ }else if(action==="refund_stripe"){
+  const {refundStripePayment}=await import("@/features/payments/refund");
+  result=await refundStripePayment({organizationId:org,invoiceId:invoice,paymentIntentId:String(form.get("paymentIntentId")||""),amountCents:Number(form.get("amountCents"))});
  }else notFound();
- redirect("/documents?workspace="+org+(result.error?"&error="+encodeURIComponent(result.error.code==="P0001"?result.error.message:"The action was not completed. Check the invoice status and try again."):""));
+ redirect("/documents?workspace="+org+(result?.error?"&error="+encodeURIComponent(result.error.code==="P0001"?result.error.message:result.error.message||"The action was not completed. Check the invoice status and try again."):""));
 }

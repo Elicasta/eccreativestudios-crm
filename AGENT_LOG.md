@@ -2,9 +2,63 @@
 
 Development log for the EC Creative Studios CRM (`Elicasta/eccreativestudios-crm`). Future passes should append a dated section here instead of starting a new file.
 
-## Current state (2026-12-21)
+## Current state (2026-12-22)
 
-**Latest QA branch:** `feat/ec-studio-os-backend`. QA cleanup following staging commit `71085291`: deposit/balance display, idempotent owner approval, versioned choices, workspace branding, form refresh and mobile wrapping. Production main unchanged.
+**Latest development branch:** `cursor/unified-payment-system-73a9`, targeting `feat/ec-studio-os-backend` from `9e375f00`. Studio OS remains the invoice and payment ledger. Stripe test-mode Checkout, Zelle owner verification, and EC Pixieset remainder guards are in source. Production main is unchanged.
+
+## 2026-12-22 — staging retest of 9e375f00
+
+Retested https://eccreativestudios-qw4287izy-elicastas-projects.vercel.app (commit `9e375f00`).
+
+- Deposit and balance: PASS. Luxe $895.00 / $268.50 / $626.50; with Fine art print $1,020.00 / $306.00 / $714.00, including after acceptance.
+- Duplicate approval: PASS. One owner approval event; amounts unchanged.
+- Quote locking and form refresh: PASS. Accepted choices stayed locked across reload.
+- Story Room branding: PASS on `/demo/client-documents?workspace=story` and `/demo?workspace=story`. No Pixieset client path.
+- Mobile 390px: PASS, with a low-contrast “Save choices” control on the proposal panel. That contrast is corrected in this payment pass.
+- Authenticated `/`, `/documents`, `/settings` and `/portal` QA: BLOCKED. Those routes redirect to login and no owner credentials were used.
+- `/api/health` still returned 503 because provider operations were disabled on that commit.
+
+## 2026-12-22 — unified payment ledger
+
+Studio OS invoices and `payments` remain authoritative. Stripe, Zelle and Pixieset can collect only the remaining Studio OS balance.
+
+### Stripe
+- Reused `/api/stripe/checkout` and the signed `/api/stripe/webhooks` path.
+- Checkout now accepts `deposit`, `remaining` or `full`. Amounts are computed on the server from invoice cents and the stored deposit snapshot. Client totals are ignored.
+- Checkout offers card and Link; Apple Pay and Google Pay appear when Stripe Checkout considers the wallet eligible.
+- Staging checkout and webhooks require `sk_test_` plus `STRIPE_WEBHOOK_SECRET`. Live keys are rejected on staging.
+- Webhooks reconcile `checkout.session.completed`, failed payments, `charge.refunded` and dispute events. Duplicate Stripe event IDs and payment intents do not create a second receipt.
+- Owner/admin refunds call Stripe with an idempotency key. The webhook writes the refund and reopens the invoice balance.
+
+### Zelle
+- Each workspace can store a verified recipient in Settings. Only owner/admin can save it.
+- Clients see recipient, amount and invoice reference, then report a payment with an optional note.
+- Reports enter `studio_zelle_reports` as `pending`. A screenshot or client claim never changes `amount_paid`.
+- Owner/admin verification requires a `DEMO-` bank reference in this staging branch, matches the reported cents, rejects overpayment, and writes one `zelle_verified` receipt.
+
+### Pixieset
+- EC Creative Studios keeps the Grok transfer workflow and human transfer verification.
+- `studio_record_pixieset_payment` now refuses Story Room and refuses any amount above the current Studio OS balance after Stripe or Zelle receipts.
+- The documents packet shows the current outstanding remainder so a later Pixieset collection cannot ignore earlier ledger payments.
+
+### Schema
+- New migration: `supabase/migrations/20261222043000_studio_unified_payments.sql`.
+- Adds payment settings, Zelle reports, checkout session tracking, receipt numbers, dispute status, and ledger RPCs.
+- AI/agent roles cannot verify Zelle, refund, or mark invoices paid. Those RPCs require owner/admin or the signed Stripe service role.
+
+### Verification
+- `npm test` — 62 tests passed.
+- `npm run test:grok` — 18 offline checks passed.
+- `npm run diagnostics` — passed.
+- `npm run build` — Next.js 15 production build passed.
+- SQL suite `tests/database/studio_unified_payments.sql` is written as a rollback-only staging test. It was not executed in this environment: no database client or staging SQL credentials were available, and the migration has not been applied.
+
+### Remaining blockers
+1. Apply `20261222043000_studio_unified_payments.sql` to isolated `ec-studio-os` staging only. Do not apply it to production.
+2. Run `tests/database/studio_unified_payments.sql` and the earlier rollback suites on that isolated project.
+3. Install Stripe **test** keys on the `feat/ec-studio-os-backend` preview: `STRIPE_SECRET_KEY=sk_test_...` and `STRIPE_WEBHOOK_SECRET`. Point a test webhook at `/api/stripe/webhooks`.
+4. Authenticated browser QA still needs the owner login. Confirm deposit Checkout, Zelle pending queue, Story Room isolation, and that a paid Studio OS invoice cannot be collected again through Pixieset.
+5. Staging Zelle verification currently accepts only `DEMO-` bank references, matching the existing Pixieset test-reference guard.
 
 ### Earlier workspace baseline
 

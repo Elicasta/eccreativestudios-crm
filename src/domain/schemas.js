@@ -22,6 +22,15 @@ export const checkoutSchema = z.object({
   organizationId: z.uuid(),
   invoiceId: z.uuid(),
   idempotencyKey: z.string().min(12).max(160),
+  purpose: z.enum(["deposit", "remaining", "full"]).default("remaining"),
+});
+
+export const zelleReportSchema = z.object({
+  organizationId: z.uuid(),
+  invoiceId: z.uuid(),
+  requestId: z.uuid(),
+  purpose: z.enum(["deposit", "remaining", "full"]),
+  confirmationNote: z.string().trim().max(500).optional(),
 });
 
 export function centsFromAmount(value) {

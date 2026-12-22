@@ -3,6 +3,7 @@ import {buildTransferPacket,isDemoReference} from "./packet.mjs";
 // must be supplied by a trusted server adapter. The demo uses synthetic actors.
 export const routes=Object.freeze({eccs:"pixieset",story:"native"});
 export const paymentRouteForSlug=slug=>slug==="ec-creative-studios"?"pixieset":slug==="the-story-room"||slug==="story-room"?"native":null;
+export const collectionChannelsForSlug=slug=>slug==="ec-creative-studios"?["stripe","zelle","pixieset"]:slug==="the-story-room"||slug==="story-room"?["stripe","zelle"]:[];
 const requireValue=(test,message)=>{if(!test)throw new Error(message)};
 const validText=x=>typeof x==="string"&&x.trim().length>0&&x.length<=200;
 const allowed=(role,expected)=>requireValue(expected.includes(role),"Not authorized");
@@ -33,10 +34,22 @@ export function workflowCommand(state,command,actor){
   transition("transfer_review","open");break;
  case "record_payment":
   allowed(role,["verifier"]);requireValue(["open","partially_paid"].includes(s.status),"Invoice is not payable");
-  requireValue(command.provider===s.route&&command.currency===s.currency&&isDemoReference(command.reference),"Invalid payment evidence");
+  requireValue(["stripe","zelle","pixieset","native"].includes(command.provider)&&command.currency===s.currency&&isDemoReference(command.reference),"Invalid payment evidence");
+  requireValue(command.provider!=="pixieset"||s.route==="pixieset","Pixieset collection is limited to EC Creative Studios");
+  requireValue(command.provider!=="native"||s.route==="native","Native demo receipts stay on the Story Room ledger");
   requireValue(!s.receipts.some(r=>r.reference===command.reference),"Payment receipt already recorded");
   requireValue(Number.isSafeInteger(command.amount)&&command.amount>0&&command.amount<=s.snapshot.total-s.amountPaid,"Invalid payment amount");
   s.amountPaid+=command.amount;s.receipts.push({reference:command.reference,amount:command.amount,provider:command.provider});s.status=s.amountPaid===s.snapshot.total?"paid":"partially_paid";break;
+ case "report_zelle":
+  allowed(role,["client","owner","admin"]);requireValue(["open","partially_paid"].includes(s.status),"Invoice is not payable");
+  requireValue(Number.isSafeInteger(command.amount)&&command.amount>0&&command.amount<=s.snapshot.total-s.amountPaid,"Invalid payment amount");
+  s.pendingZelle={amount:command.amount,reference:command.reference||null,status:"pending"};break;
+ case "verify_zelle":
+  allowed(role,["owner","admin"]);requireValue(s.pendingZelle&&s.pendingZelle.status==="pending","No pending Zelle report");
+  requireValue(isDemoReference(command.reference),"DEMO- bank reference required");
+  requireValue(command.amount===s.pendingZelle.amount,"Verified amount must match the report");
+  s.amountPaid+=command.amount;s.receipts.push({reference:command.reference,amount:command.amount,provider:"zelle"});
+  s.pendingZelle={...s.pendingZelle,status:"verified"};s.status=s.amountPaid===s.snapshot.total?"paid":"partially_paid";break;
  default:throw new Error("Unknown command");
  }
  // Use an array of immutable audit events and a per-document command ledger.

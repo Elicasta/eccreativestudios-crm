@@ -42,6 +42,16 @@ describe("database security contract", () => {
       "revoke all on function public.claim_automation_runs",
     );
     expect(sql).toContain("revoke all on function public.consume_rate_limit");
+    expect(sql).toContain("studio_verify_zelle_payment");
+    expect(sql).toContain("Owner or admin verification required");
+  });
+
+  it("isolates unified payment tables and keeps Zelle verification human-only", () => {
+    expect(sql).toContain("alter table public.studio_payment_settings enable row level security");
+    expect(sql).toContain("alter table public.studio_zelle_reports enable row level security");
+    expect(sql).toContain("awaiting bank verification");
+    expect(sql).toContain("Test mode requires a DEMO- bank reference");
+    expect(sql).toContain("Pixieset collection is limited to EC Creative Studios");
   });
 
   it("has uniqueness boundaries for every external retry surface", () => {

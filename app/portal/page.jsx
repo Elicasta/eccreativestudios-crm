@@ -83,6 +83,9 @@ export default async function PortalPage({ searchParams }) {
     submissions,
     messages,
     files,
+    paymentSettings,
+    zelleReports,
+    workflows,
   ] = await Promise.all([
     supabase
       .from("projects")
@@ -139,7 +142,7 @@ export default async function PortalPage({ searchParams }) {
       .order("position"),
     supabase
       .from("payments")
-      .select("id,invoice_id,amount,currency,status,method,received_at")
+      .select("id,invoice_id,amount,currency,status,method,received_at,receipt_number,purpose")
       .eq("organization_id", orgId)
       .eq("contact_id", contactId)
       .order("created_at", { ascending: false }),
@@ -190,6 +193,21 @@ export default async function PortalPage({ searchParams }) {
       .eq("upload_status", "ready")
       .is("deleted_at", null)
       .order("created_at", { ascending: false }),
+    supabase
+      .from("studio_payment_settings")
+      .select("zelle_recipient_name,zelle_recipient_handle,zelle_instructions,zelle_verified,zelle_enabled,stripe_enabled")
+      .eq("organization_id", orgId)
+      .maybeSingle(),
+    supabase
+      .from("studio_zelle_reports")
+      .select("id,invoice_id,status,amount_cents,purpose")
+      .eq("organization_id", orgId)
+      .eq("contact_id", contactId)
+      .eq("status", "pending"),
+    supabase
+      .from("studio_invoice_workflows")
+      .select("invoice_id,state,route,snapshot")
+      .eq("organization_id", orgId),
   ]);
 
   return (
@@ -213,6 +231,9 @@ export default async function PortalPage({ searchParams }) {
         submissions: submissions.data || [],
         messages: messages.data || [],
         files: files.data || [],
+        paymentSettings: paymentSettings.data || null,
+        zelleReports: zelleReports.data || [],
+        workflows: workflows.data || [],
       }}
     />
   );

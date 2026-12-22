@@ -207,6 +207,20 @@ export async function toggleAutomation(formData) {
   refresh();
 }
 
+export async function saveZelleSettings(formData){
+  const organizationId=String(formData.get("organizationId")||"");
+  const name=String(formData.get("recipientName")||"").trim();
+  const handle=String(formData.get("recipientHandle")||"").trim();
+  const instructions=String(formData.get("instructions")||"").trim();
+  const verified=formData.get("verified")==="on";
+  if(!name||!handle)fail("Zelle recipient name and handle are required.",organizationId);
+  const {supabase}=await requireOrganizationMembership(organizationId,["owner","admin"]);
+  const {error}=await supabase.rpc("studio_save_zelle_settings",{org_id:organizationId,recipient_name:name,recipient_handle:handle,instructions,mark_verified:verified});
+  if(error)fail(error.message,organizationId);
+  refresh();
+  redirect(`/settings?workspace=${organizationId}&saved=zelle`);
+}
+
 export async function saveCatalogItem(formData){
  if(!isDocumentStaging())throw Error("Staging only");
  const org=String(formData.get("organizationId")||""),id=String(formData.get("id")||""),name=String(formData.get("name")||"").trim(),kind=String(formData.get("kind")||""),price=String(formData.get("price")||""),description=String(formData.get("description")||"").trim();
