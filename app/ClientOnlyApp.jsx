@@ -19,6 +19,6 @@ const ECCSPrototype = dynamic(() => import("@/features/eccs/ECCSPrototype"), {
   ),
 });
 
-export default function ClientOnlyApp() {
-  return <ECCSPrototype />;
+export default function ClientOnlyApp({showDocumentPreview=false}) {
+  return <ECCSPrototype showDocumentPreview={showDocumentPreview} />;
 }

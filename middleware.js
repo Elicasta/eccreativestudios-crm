@@ -49,7 +49,7 @@ export async function middleware(request) {
     ) return NextResponse.next();
     return new NextResponse("Unavailable in the synthetic-data preview", {status:404});
   }
-  const portalUrl = process.env.NEXT_PUBLIC_PORTAL_URL;
+  const portalUrl = isStudioStaging ? undefined : process.env.NEXT_PUBLIC_PORTAL_URL;
   const portalHost = portalUrl ? new URL(portalUrl).host : null;
   const requestHost = request.headers.get("host");
   const isPortalHost = Boolean(portalHost && requestHost === portalHost);

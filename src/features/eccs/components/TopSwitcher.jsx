@@ -33,6 +33,7 @@ export default function TopSwitcher({
   stageLabel,
   onManualOverride,
   showModes = true,
+  showDocumentPreview = false,
 }) {
   return (
     <div
@@ -51,7 +52,7 @@ export default function TopSwitcher({
         </span>
       </div>
       <BusinessSelect workspace={workspace} onWorkspace={onWorkspace} />
-      {workspace !== "all" && app === "admin" && <a href={'/demo/client-documents?workspace='+workspace} className="text-xs px-3 py-1.5 rounded-full bg-white font-medium" style={{color:C.ink}}>Quote & invoice workflow</a>}
+      {showDocumentPreview && workspace !== "all" && app === "admin" && <a href={'/demo/client-documents?workspace='+workspace} className="text-xs px-3 py-1.5 rounded-full bg-white font-medium" style={{color:C.ink}}>Quote & invoice workflow</a>}
       {showModes ? (
       <div
         className="flex items-center gap-1 rounded-full p-0.5"

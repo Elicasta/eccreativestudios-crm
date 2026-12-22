@@ -1,4 +1,4 @@
-const DIGEST="d54a9e4c08554cf83ed13764456bc804619dc4680baaf30ffc9f95bfc54d60ee";
+const DIGEST=Deno.env.get("EC_SESSION_VISION_PREVIEW_DIGEST")||"";
 const encoder=new TextEncoder();
 const hex=(b:ArrayBuffer)=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,"0")).join("");
 const hash=async(b:Uint8Array)=>hex(await crypto.subtle.digest("SHA-256",b));
@@ -6,6 +6,7 @@ const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,
 const arrays=["sessionFeelings","momentsThatMatter","avoidFeelings","environments","colorsTextures","wardrobeDirection","nervousAbout"];
 const strings=["avoidOther","inspirationLinks","stylingGuidance","movementPreference","meaningfulSeason","rememberYearsFromNow","oneImageFeeling","whyECCreative"];
 Deno.serve(async(req)=>{
+  if(Deno.env.get("SUPABASE_URL")!=="https://rpvjxvwvoqjugjfjesfq.supabase.co"||!/^([a-f0-9]{64})$/.test(DIGEST))return json({error:"Preview not configured"},503);
   if(req.method!=="POST")return json({error:"Method not allowed"},405);
   const supplied=await hash(encoder.encode(req.headers.get("x-ec-intake-key")||""));
   let diff=0;for(let i=0;i<DIGEST.length;i++)diff|=DIGEST.charCodeAt(i)^supplied.charCodeAt(i);

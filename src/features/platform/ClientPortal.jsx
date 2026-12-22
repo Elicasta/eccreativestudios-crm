@@ -146,7 +146,7 @@ export default function ClientPortal({ user, membership, data, error, documentWo
   const [paying, setPaying] = useState(null);
   const organization = membership.organizations;
   const contact = membership.contacts;
-  const pixiesetPayments = paymentRouteForSlug(organization.slug)==="pixieset";
+  const pixiesetPayments = documentWorkflowEnabled && paymentRouteForSlug(organization.slug)==="pixieset";
   const project = data.projects[0] || null;
   const pendingProposals = data.proposals.filter((item) =>
     ["sent", "viewed"].includes(item.status),

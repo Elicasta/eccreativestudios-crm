@@ -8,7 +8,7 @@ const allowed=(role,expected)=>requireValue(expected.includes(role),"Not authori
 const clone=x=>JSON.parse(JSON.stringify(x));
 export function newWorkflow(brand,number,snapshot){
  requireValue(Object.hasOwn(routes,brand)&&validText(number),"Unknown workspace or document");
- requireValue(Number.isSafeInteger(snapshot.total)&&snapshot.total>0&&Number.isSafeInteger(snapshot.deposit)&&snapshot.deposit>=0&&snapshot.deposit+snapshot.remaining===snapshot.total,"Invalid invoice amounts");
+ requireValue(Number.isSafeInteger(snapshot.total)&&snapshot.total>0&&Number.isSafeInteger(snapshot.deposit)&&snapshot.deposit>=0&&Number.isSafeInteger(snapshot.remaining)&&snapshot.remaining>=0&&snapshot.deposit+snapshot.remaining===snapshot.total,"Invalid invoice amounts");
  requireValue(Array.isArray(snapshot.items)&&snapshot.items.length>0&&snapshot.items.every(x=>validText(x.name)&&Number.isSafeInteger(x.price)&&x.price>=0)&&snapshot.items.reduce((a,x)=>a+x.price,0)===snapshot.total,"Invalid invoice lines");
  return {brand,number,version:1,route:routes[brand],currency:"USD",snapshot:clone(snapshot),status:"review",amountPaid:0,external:null,receipts:[],events:[],commands:{}};
 }

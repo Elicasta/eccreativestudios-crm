@@ -1,7 +1,8 @@
-const DIGEST="5c1de04fe64585596bc4fd63a4d62b2cbabd80fd4fa82778cea09f0ab7330b09";
+const DIGEST=Deno.env.get("EC_STORY_ROOM_PREVIEW_DIGEST")||"";
 const hash=async(s:string)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),v=>v.toString(16).padStart(2,"0")).join("");
 const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json","cache-control":"no-store"}});
 Deno.serve(async(req)=>{
+  if(Deno.env.get("SUPABASE_URL")!=="https://rpvjxvwvoqjugjfjesfq.supabase.co"||!/^([a-f0-9]{64})$/.test(DIGEST))return json({error:"Preview not configured"},503);
   if(req.method!=="POST")return json({error:"Method not allowed"},405);
   const auth=req.headers.get("authorization")||"";
   const supplied=await hash(auth.startsWith("Bearer ")?auth.slice(7):"");

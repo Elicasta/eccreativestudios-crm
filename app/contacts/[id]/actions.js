@@ -24,6 +24,8 @@ async function deliverDocumentEmail(
   supabase,
   { organizationId, contactId, documentId, kind, number, subject },
 ) {
+  // Staging only marks the document state; never send a provider email.
+  if (isDocumentStaging()) return;
   const env = getServerEnv();
   if (
     !env.RESEND_API_KEY ||
@@ -334,6 +336,7 @@ export async function scheduleAppointment(formData) {
 
 export async function inviteClient(formData) {
   const contactId = String(formData.get("contactId") || "");
+  if (isDocumentStaging()) fail(contactId, "Client invitations are disabled in staging. Use an authorized synthetic test account.");
   const organizationId = String(formData.get("organizationId") || "");
   const email = String(formData.get("email") || "")
     .trim()

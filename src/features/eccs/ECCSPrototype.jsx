@@ -397,7 +397,7 @@ function AllBusinesses({ onWorkspace }) {
   );
 }
 
-export default function ECCSPrototype() {
+export default function ECCSPrototype({showDocumentPreview=false}) {
   const initialRoute = readRoute();
   const [workspace, setWorkspace] = useState(initialRoute.workspace || "eccs");
 
@@ -438,13 +438,14 @@ export default function ECCSPrototype() {
   return (
     <WorkspaceDemo
       key={workspace}
+      showDocumentPreview={showDocumentPreview}
       workspace={workspace}
       onWorkspace={onWorkspace}
     />
   );
 }
 
-function WorkspaceDemo({ workspace, onWorkspace }) {
+function WorkspaceDemo({ workspace, onWorkspace, showDocumentPreview }) {
   const initialRoute = readRoute();
   const [app, setApp] = useState(
     initialRoute.workspace === workspace ? initialRoute.app : "admin",
@@ -703,6 +704,7 @@ function WorkspaceDemo({ workspace, onWorkspace }) {
       <FontLoad />
       <PushNotificationBridge state={state} />
       <TopSwitcher
+        showDocumentPreview={showDocumentPreview}
         brand={DEMO_WORKSPACES.find((item) => item.id === workspace)?.name}
         workspace={workspace}
         onWorkspace={onWorkspace}

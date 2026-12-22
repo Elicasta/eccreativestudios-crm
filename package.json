@@ -9,7 +9,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "diagnostics": "node scripts/diagnostics.mjs",
-    "check": "npm run diagnostics && npm test && npm run build"
+    "check": "npm run diagnostics && npm test && npm run build",
+    "test:grok": "node scripts/grok-document-smoke.mjs",
+    "prebuild": "npm test && npm run test:grok"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.3",
