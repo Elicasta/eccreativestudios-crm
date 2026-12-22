@@ -100,6 +100,7 @@ begin
  perform 1 from public.invoices where id=target for update;
  select * into w from public.studio_invoice_workflows where invoice_id=target;
  if not found then if tg_op='DELETE' then return old; end if; return new; end if;
+ if tg_op='UPDATE' and auth.role()='service_role' and old.stripe_payment_intent_id is not null and (to_jsonb(new)-'status'-'dispute_status'-'updated_at')=(to_jsonb(old)-'status'-'dispute_status'-'updated_at') and new.status in ('succeeded','refunded','partially_refunded') then return new; end if;
  if tg_op<>'INSERT' then raise exception 'Managed payment evidence is immutable'; end if;
  if w.state<>'open' or new.status<>'succeeded' then raise exception 'Verified provider payment required'; end if;
  select o.slug into slug from public.organizations o where o.id=new.organization_id;
@@ -163,7 +164,7 @@ create or replace function studio_document_private.record_verified_stripe_paymen
 language plpgsql security definer set search_path='' as $$
 declare target_invoice public.invoices%rowtype; created_payment_id uuid; receipt text;
 begin
-  if auth.role() <> 'service_role' then raise exception 'service role required'; end if;
+  if auth.role() is distinct from 'service_role' then raise exception 'service role required'; end if;
   if method_name not in ('card','link','apple_pay','google_pay') then raise exception 'Unsupported Stripe method'; end if;
   select * into target_invoice from public.invoices where id=target_invoice_id and organization_id=org_id and deleted_at is null for update;
   if not found then raise exception 'invoice not found'; end if;
@@ -199,7 +200,7 @@ create or replace function studio_document_private.record_stripe_payment_failure
   org_id uuid, target_invoice_id uuid, payment_intent_id text, failure_message text
 ) returns void language plpgsql security definer set search_path='' as $$
 begin
-  if auth.role() <> 'service_role' then raise exception 'service role required'; end if;
+  if auth.role() is distinct from 'service_role' then raise exception 'service role required'; end if;
   insert into public.activity_logs(organization_id, entity_type, entity_id, action, summary, metadata)
   values (org_id, 'invoice', target_invoice_id, 'payment.failed', 'Stripe payment failed', jsonb_build_object('paymentIntentId', payment_intent_id, 'message', left(coalesce(failure_message,''), 500)));
   update public.studio_checkout_sessions set status='failed' where invoice_id=target_invoice_id and status='open';
@@ -216,7 +217,7 @@ create or replace function studio_document_private.record_verified_stripe_refund
 ) returns uuid language plpgsql security definer set search_path='' as $$
 declare p public.payments%rowtype; i public.invoices%rowtype; refund_row uuid; new_paid numeric;
 begin
-  if auth.role() <> 'service_role' then raise exception 'service role required'; end if;
+  if auth.role() is distinct from 'service_role' then raise exception 'service role required'; end if;
   select * into p from public.payments where organization_id=org_id and stripe_payment_intent_id=payment_intent_id for update;
   if not found then raise exception 'payment not found'; end if;
   select id into refund_row from public.refunds where stripe_refund_id=refund_id;
@@ -251,10 +252,10 @@ create or replace function studio_document_private.record_stripe_dispute(
 ) returns void language plpgsql security definer set search_path='' as $$
 declare p public.payments%rowtype;
 begin
-  if auth.role() <> 'service_role' then raise exception 'service role required'; end if;
+  if auth.role() is distinct from 'service_role' then raise exception 'service role required'; end if;
   select * into p from public.payments where organization_id=org_id and stripe_payment_intent_id=payment_intent_id for update;
   if not found then raise exception 'payment not found'; end if;
-  update public.payments set dispute_status=dispute_status where id=p.id;
+  update public.payments set dispute_status=$4 where id=p.id;
   insert into public.activity_logs(organization_id, contact_id, entity_type, entity_id, action, summary, metadata)
   values (org_id, p.contact_id, 'payment', p.id, 'payment.disputed', 'Stripe dispute updated', jsonb_build_object('disputeId', dispute_id, 'status', dispute_status));
 end;$$;
@@ -302,10 +303,13 @@ create or replace function studio_document_private.report_zelle_payment(
 declare i public.invoices%rowtype; w public.studio_invoice_workflows%rowtype; settings public.studio_payment_settings%rowtype; existing public.studio_zelle_reports%rowtype; report public.studio_zelle_reports%rowtype; amount bigint; deposit bigint;
 begin
   if auth.uid() is null or request_id is null or payment_purpose not in ('deposit','remaining','full') then raise exception 'Invalid Zelle report'; end if;
-  select * into existing from public.studio_zelle_reports where request_id=request_id;
-  if found then return existing; end if;
   select * into i from public.invoices where id=target_invoice_id and deleted_at is null for update;
   if not found or not public.is_portal_contact(i.organization_id, i.contact_id) then raise exception 'Invoice not found'; end if;
+  select * into existing from public.studio_zelle_reports r where r.organization_id=i.organization_id and r.request_id=$2;
+  if found then
+    if existing.invoice_id<>i.id or existing.contact_id<>i.contact_id or existing.purpose<>payment_purpose then raise exception 'Conflicting Zelle request'; end if;
+    return existing;
+  end if;
   select * into w from public.studio_invoice_workflows where invoice_id=i.id;
   if found and w.state<>'open' then raise exception 'Invoice is not open for payment'; end if;
   if i.status not in ('open','partially_paid','past_due') or i.balance_due<=0 then raise exception 'Invoice is not payable'; end if;
@@ -336,7 +340,7 @@ $$;
 create or replace function studio_document_private.verify_zelle_payment(
   report_id uuid, request_id uuid, bank_reference text, confirmed_amount_cents bigint
 ) returns public.studio_zelle_reports language plpgsql security definer set search_path='' as $$
-declare report public.studio_zelle_reports%rowtype; i public.invoices%rowtype; payment_id uuid; receipt text; role_name text;
+declare report public.studio_zelle_reports%rowtype; i public.invoices%rowtype; recorded_payment uuid; receipt text; role_name text;
 begin
   if auth.uid() is null or request_id is null then raise exception 'Authentication required'; end if;
   select * into report from public.studio_zelle_reports where id=report_id for update;
@@ -350,12 +354,12 @@ begin
   receipt := studio_document_private.next_receipt_number(i.organization_id, i.number);
   insert into public.payments(organization_id, invoice_id, contact_id, amount, currency, status, method, external_reference, recorded_by, received_at, purpose, receipt_number)
   values (i.organization_id, i.id, i.contact_id, report.amount_cents::numeric/100, i.currency, 'succeeded', 'zelle_verified', bank_reference, auth.uid(), now(), report.purpose, receipt)
-  returning id into payment_id;
+  returning id into recorded_payment;
   perform studio_document_private.apply_invoice_payment(i, report.amount_cents::numeric/100, now());
-  update public.studio_zelle_reports set status='verified', verified_by=auth.uid(), bank_reference=bank_reference, payment_id=payment_id, decided_at=now() where id=report.id returning * into report;
+  update public.studio_zelle_reports set status='verified', verified_by=auth.uid(), bank_reference=$3, payment_id=recorded_payment, decided_at=now() where id=report.id returning * into report;
   select role::text into role_name from public.organization_members where organization_id=i.organization_id and user_id=auth.uid() and status='active';
   insert into public.activity_logs(organization_id, actor_user_id, contact_id, entity_type, entity_id, action, summary, metadata)
-  values (i.organization_id, auth.uid(), i.contact_id, 'payment', payment_id, 'payment.zelle_verified', 'Owner verified Zelle payment against the bank transaction', jsonb_build_object('bankReference', bank_reference, 'role', role_name, 'receipt', receipt));
+  values (i.organization_id, auth.uid(), i.contact_id, 'payment', recorded_payment, 'payment.zelle_verified', 'Owner verified Zelle payment against the bank transaction', jsonb_build_object('bankReference', bank_reference, 'role', role_name, 'receipt', receipt));
   return report;
 end;$$;
 

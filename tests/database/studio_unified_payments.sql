@@ -77,7 +77,7 @@ begin
  duplicate:=public.studio_record_stripe_payment(ec,e,'pi_test_demo_1','ch_test_demo_1',40,'usd',now(),'apple_pay','deposit');
  if p<>duplicate or (select amount_paid from public.invoices where id=e)<>40 then raise exception 'duplicate stripe payment charged twice'; end if;
  begin perform public.studio_record_pixieset_payment(ec,e,'DEMO-PX-PAY','DEMO-R-OVER',6100,'USD',now()); raise exception 'pixieset overpay after stripe'; exception when others then if sqlerrm='pixieset overpay after stripe' then raise; end if; end;
- perform public.studio_record_pixieset_payment(ec,e,'DEMO-PX-PAY','DEMO-R-BAL',60,'USD',now());
+ perform public.studio_record_pixieset_payment(ec,e,'DEMO-PX-PAY','DEMO-R-BAL',6000,'USD',now());
  if (select status from public.invoices where id=e)<>'paid' then raise exception 'cross channel settlement failed'; end if;
  begin perform public.studio_record_pixieset_payment(current_setting('test.sr')::uuid,current_setting('test.s')::uuid,'DEMO-PX-NONE','DEMO-R-STORY',100,'USD',now()); raise exception 'story pixieset allowed'; exception when others then if sqlerrm='story pixieset allowed' then raise; end if; end;
  perform public.studio_record_stripe_refund(ec,'pi_test_demo_1','re_test_demo_1',40,'succeeded');
