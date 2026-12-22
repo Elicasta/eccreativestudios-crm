@@ -1,0 +1,1 @@
+insert into public.forms(organization_id,name,slug,type,status,confirmation_message,settings) select id,'The Story Room Event Inquiry (Preview)','event-inquiry-preview','inquiry','published','Thank you for sharing your event details.','{"preview":true}'::jsonb from public.organizations where slug='the-story-room' on conflict(organization_id,slug) do nothing;
