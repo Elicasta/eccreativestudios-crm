@@ -75,7 +75,7 @@ end;$$;
 revoke all on function studio_document_private.test_invoice_open_guard() from public,anon,authenticated;
 create trigger studio_test_invoice_open_guard before insert or update on public.invoices for each row execute function studio_document_private.test_invoice_open_guard();
 
-create function studio_document_private.test_reference_guard() returns trigger language plpgsql security definer set search_path='' as $$
+create or replace function studio_document_private.test_reference_guard() returns trigger language plpgsql security definer set search_path='' as $$
 begin
  if new.external_reference is not null and new.external_reference !~ '^DEMO-[A-Z0-9-]{1,80}$' then raise exception 'Test mode requires DEMO- reference'; end if;
  return new;

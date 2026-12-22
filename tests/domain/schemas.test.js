@@ -49,7 +49,6 @@ describe("payment input validation", () => {
       checkoutSchema.safeParse({
         organizationId: "x",
         invoiceId: "y",
-        idempotencyKey: "checkout-key-123",
       }).success,
     ).toBe(false));
   it("defaults checkout purpose to the remaining balance", () =>
@@ -57,7 +56,6 @@ describe("payment input validation", () => {
       checkoutSchema.parse({
         organizationId: "11111111-1111-4111-8111-111111111111",
         invoiceId: "22222222-2222-4222-8222-222222222222",
-        idempotencyKey: "checkout-key-123",
       }).purpose,
     ).toBe("remaining"));
 });

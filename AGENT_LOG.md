@@ -4,7 +4,7 @@ Development log for the EC Creative Studios CRM (`Elicasta/eccreativestudios-crm
 
 ## Current state (2026-12-22)
 
-**Latest development branch:** `cursor/unified-payment-system-73a9`, targeting `feat/ec-studio-os-backend` from `9e375f00`. Studio OS remains the invoice and payment ledger. Stripe test-mode Checkout, Zelle owner verification, and EC Pixieset remainder guards are in source. Production main is unchanged.
+**Latest development branch:** `cursor/payment-reservations-accounting-e21a`, targeting `feat/ec-studio-os-backend` from `5aff2a05f`. Studio OS remains the invoice and payment ledger. Invoice-level payment reservations, refund/dispute accounting, staging synthetic portal authorization, and client payment UX are in source. Production main is unchanged.
 
 ## 2026-12-22 — staging retest of 9e375f00
 
@@ -258,3 +258,44 @@ Merged `origin/feat/frost-workspace-foundation` into `cursor/demo-ux-pass-eb7e` 
 - Stripe account credentials are not available for the intended studio; do not use the unrelated Send Toolkit account.
 
 - Staging migration applied with recorded history version `20261222042850`. The repository migration filename is aligned to that version. No production changes.
+
+## 2026-12-22 — payment reservations, accounting and staging QA
+
+Follow-up against `feat/ec-studio-os-backend` at `5aff2a05f`. No production merge, live keys, real payments, invitation emails or bank credentials.
+
+### Reservations
+- New migration `supabase/migrations/20261222053000_studio_payment_reservations.sql`.
+- `studio_reserve_invoice_payment` locks one active reservation per invoice before Stripe Checkout or Zelle instructions.
+- Deposit, remaining and full purposes are mutually exclusive. Stripe, Zelle and an unverified Pixieset invoice cannot collect at the same time.
+- Stripe idempotency keys are `reserve:<reservation id>`. Checkout fails closed if session persistence fails.
+- Stripe reservations release only after `checkout.session.expired` or verified settlement. A cancel URL visit does not release the lock.
+- Zelle is reserved before recipient instructions are shown. A client report still cannot mark an invoice paid.
+- `verify_zelle` / `reject_zelle` now require matching invoice and workspace IDs, and the reported purpose must still match the payable amount.
+
+### Accounting
+- `studio_document_private.test_reference_guard()` is `CREATE OR REPLACE` in `20261222031810` and again in the new migration so a clean replay succeeds.
+- Refunds are applied by individual Stripe refund ID. Pending refunds do not change `amount_paid`. A later succeeded event applies once. Multiple partial refunds subtract only their own amounts.
+- Lost disputes reopen only the unrefunded remainder, once. A later win restores that amount. Duplicate lost events do not subtract twice.
+- Payment evidence stays immutable except verified status and dispute fields.
+
+### Staging QA
+- Owners can authorize synthetic `@example.invalid` portal accounts without sending invitations.
+- Staging-only owner controls can simulate payment failure, refund, lost dispute and won dispute.
+- Optional Zelle confirmation uploads use private `crm-private` storage scoped to the contact and workspace.
+- Draft builder quotes can be edited. Proposal rows show line items. Sending or accepting a proposal advances the opportunity past New inquiry.
+- Staging send actions explain that email is disabled instead of offering a generic retry.
+
+### Verification
+- Clean local migration replay from `202607200001` through `20261222053000` succeeded, including `test_reference_guard()`.
+- SQL rollback suites passed locally: invoice workflow, quote acceptance, quote builder, EC quote builder, snapshot invoice, QA sign/invoice, Story invoice, unified payments, and payment reservations.
+- `npm test` — 68 tests passed.
+- `npm run test:grok` — 18 offline checks passed.
+- `npm run diagnostics` — passed.
+- `npm run build` — Next.js 15 production build passed.
+
+### Remaining blockers
+1. Apply `20261222053000_studio_payment_reservations.sql` to isolated `ec-studio-os` staging only.
+2. Add Stripe **test** keys on the preview: `STRIPE_SECRET_KEY=sk_test_...` and `STRIPE_WEBHOOK_SECRET`. The current `feat/ec-studio-os-backend` preview env has the isolated Supabase URL and staging flag, but no Stripe keys.
+3. Point a Stripe test webhook at `/api/stripe/webhooks`, including `checkout.session.expired`, refund and dispute events.
+4. Create the synthetic portal Auth users from the contact page after the migration is applied. Do not enable invitation email.
+5. Authenticated browser QA still needs owner and synthetic client logins.

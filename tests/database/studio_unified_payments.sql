@@ -47,24 +47,27 @@ select set_config('request.jwt.claim.sub',current_setting('test.client'),true);
 do $$
 declare report public.studio_zelle_reports%rowtype;
 begin
+ perform public.studio_reserve_invoice_payment(current_setting('test.s')::uuid,'zelle','full');
  report:=public.studio_report_zelle_payment(current_setting('test.s')::uuid,gen_random_uuid(),'full','Sent from demo bank',null);
  if report.status<>'pending' then raise exception 'zelle report not pending'; end if;
  if (select status from public.invoices where id=current_setting('test.s')::uuid)<>'open' then raise exception 'client claim marked invoice paid'; end if;
  if (select amount_paid from public.invoices where id=current_setting('test.s')::uuid)<>0 then raise exception 'client claim changed amount paid'; end if;
  perform set_config('test.report',report.id::text,true);
- begin perform public.studio_verify_zelle_payment(report.id,gen_random_uuid(),'DEMO-ZELLE-1',20000); raise exception 'client verified zelle'; exception when others then if sqlerrm='client verified zelle' then raise; end if; end;
+ begin perform public.studio_verify_zelle_payment(report.id,gen_random_uuid(),'DEMO-ZELLE-1',20000,current_setting('test.s')::uuid,current_setting('test.sr')::uuid); raise exception 'client verified zelle'; exception when others then if sqlerrm='client verified zelle' then raise; end if; end;
 end;$$;
 
 select set_config('request.jwt.claim.sub',current_setting('test.owner'),true);
 do $$
 declare report public.studio_zelle_reports%rowtype;
 begin
- begin perform public.studio_verify_zelle_payment(current_setting('test.report')::uuid,gen_random_uuid(),'LIVE-BANK-1',20000); raise exception 'live bank reference allowed'; exception when others then if sqlerrm='live bank reference allowed' then raise; end if; end;
- report:=public.studio_verify_zelle_payment(current_setting('test.report')::uuid,gen_random_uuid(),'DEMO-ZELLE-1',20000);
+ begin perform public.studio_verify_zelle_payment(current_setting('test.report')::uuid,gen_random_uuid(),'LIVE-BANK-1',20000,current_setting('test.s')::uuid,current_setting('test.sr')::uuid); raise exception 'live bank reference allowed'; exception when others then if sqlerrm='live bank reference allowed' then raise; end if; end;
+ begin perform public.studio_verify_zelle_payment(current_setting('test.report')::uuid,gen_random_uuid(),'DEMO-ZELLE-1',20000,current_setting('test.e')::uuid,current_setting('test.ec')::uuid); raise exception 'cross invoice zelle verify allowed'; exception when others then if sqlerrm='cross invoice zelle verify allowed' then raise; end if; end;
+ report:=public.studio_verify_zelle_payment(current_setting('test.report')::uuid,gen_random_uuid(),'DEMO-ZELLE-1',20000,current_setting('test.s')::uuid,current_setting('test.sr')::uuid);
  if report.status<>'verified' then raise exception 'owner verification failed'; end if;
  if (select status from public.invoices where id=current_setting('test.s')::uuid)<>'paid' then raise exception 'verified zelle did not settle invoice'; end if;
- report:=public.studio_verify_zelle_payment(current_setting('test.report')::uuid,gen_random_uuid(),'DEMO-ZELLE-1',20000);
+ report:=public.studio_verify_zelle_payment(current_setting('test.report')::uuid,gen_random_uuid(),'DEMO-ZELLE-1',20000,current_setting('test.s')::uuid,current_setting('test.sr')::uuid);
  if (select count(*) from public.payments where invoice_id=current_setting('test.s')::uuid)<>1 then raise exception 'duplicate zelle receipt'; end if;
+ perform public.studio_verify_pixieset_collection(current_setting('test.e')::uuid,10000,false);
 end;$$;
 
 reset role;

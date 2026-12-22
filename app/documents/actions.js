@@ -9,7 +9,6 @@ export async function invoiceAction(form){
  const org=String(form.get("organizationId")||""),invoice=String(form.get("invoiceId")||""),id=String(form.get("requestId")||""),action=String(form.get("action")||"");
  if(![org,invoice,id].every(x=>uuid.test(x)))notFound();
  const {supabase}=await requireOrganizationMembership(org,["owner","admin"]);
- // Confirm invoice is in the selected workspace before RPC; RPC also checks authorization.
  const {data:row}=await supabase.from("invoices").select("id").eq("id",invoice).eq("organization_id",org).is("deleted_at",null).maybeSingle();
  if(!row)notFound();
  let result;
@@ -23,14 +22,24 @@ export async function invoiceAction(form){
  }else if(action==="verify_zelle"||action==="reject_zelle"){
   const reportId=String(form.get("reportId")||"");
   if(!uuid.test(reportId))notFound();
+  const {data:report}=await supabase.from("studio_zelle_reports").select("id,invoice_id,organization_id,purpose").eq("id",reportId).eq("organization_id",org).eq("invoice_id",invoice).maybeSingle();
+  if(!report)notFound();
   if(action==="verify_zelle"){
    const reference=String(form.get("reference")||"").trim();
    if(!isDemoReference(reference))redirect("/documents?workspace="+org+"&error="+encodeURIComponent("Test mode requires a DEMO- bank reference."));
-   result=await supabase.rpc("studio_verify_zelle_payment",{report_id:reportId,request_id:id,bank_reference:reference,confirmed_amount_cents:Number(form.get("amountCents"))});
-  }else result=await supabase.rpc("studio_reject_zelle_payment",{report_id:reportId,request_id:id,reason:String(form.get("reason")||"")});
+   result=await supabase.rpc("studio_verify_zelle_payment",{report_id:reportId,request_id:id,bank_reference:reference,confirmed_amount_cents:Number(form.get("amountCents")),target_invoice_id:invoice,org_id:org});
+  }else result=await supabase.rpc("studio_reject_zelle_payment",{report_id:reportId,request_id:id,reason:String(form.get("reason")||""),target_invoice_id:invoice,org_id:org});
  }else if(action==="refund_stripe"){
   const {refundStripePayment}=await import("@/features/payments/refund");
   result=await refundStripePayment({organizationId:org,invoiceId:invoice,paymentIntentId:String(form.get("paymentIntentId")||""),amountCents:Number(form.get("amountCents"))});
+ }else if(action==="verify_pixieset"){
+  const cancelled=form.get("cancelled")==="on";
+  const remaining=cancelled?0:Number(form.get("remainingCents"));
+  if(!cancelled&&(!Number.isSafeInteger(remaining)||remaining<0))redirect("/documents?workspace="+org+"&error=Invalid+Pixieset+balance");
+  result=await supabase.rpc("studio_verify_pixieset_collection",{target_invoice_id:invoice,remaining_cents:remaining,cancelled});
+ }else if(["simulate_failure","simulate_refund","simulate_dispute_lost","simulate_dispute_won"].includes(action)){
+  const kind=action==="simulate_failure"?"payment_failed":action==="simulate_refund"?"refund":action==="simulate_dispute_lost"?"dispute_lost":"dispute_won";
+  result=await supabase.rpc("studio_simulate_staging_payment_event",{target_invoice_id:invoice,event_kind:kind,amount_cents:Number(form.get("amountCents")||0)||null});
  }else notFound();
  redirect("/documents?workspace="+org+(result?.error?"&error="+encodeURIComponent(result.error.code==="P0001"?result.error.message:result.error.message||"The action was not completed. Check the invoice status and try again."):""));
 }

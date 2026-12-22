@@ -4,14 +4,14 @@ import {useState} from "react";
 import {validateBuilder} from "./quote-builder.mjs";
 const fresh=(kind="package",selected=false)=>({kind,name:"",description:"",quantity:"1",price:"",selected,catalogId:null,saveCatalog:false});
 const money=c=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(c/100);
-export default function StaffQuoteBuilder({catalog=[],requestId}){
- const [lines,setLines]=useState([fresh("package",true)]),[title,setTitle]=useState(""),[depositPercent,setDeposit]=useState("30");
+export default function StaffQuoteBuilder({catalog=[],requestId,proposalId=null,initialTitle="",initialDeposit="30",initialLines=null,submitLabel="Create proposal"}){
+ const [lines,setLines]=useState(initialLines?.length?initialLines:[fresh("package",true)]),[title,setTitle]=useState(initialTitle),[depositPercent,setDeposit]=useState(String(initialDeposit));
  const patch=(index,patch)=>setLines(old=>old.map((l,i)=>i===index?{...l,...patch}:l));
  const choose=index=>setLines(old=>old.map((l,i)=>l.kind==="package"?{...l,selected:i===index}:l));
  const remove=index=>setLines(old=>{const next=old.filter((_,i)=>i!==index);if(!next.some(l=>l.kind==="package"&&l.selected)){const first=next.findIndex(l=>l.kind==="package");if(first>=0)next[first]={...next[first],selected:true};}return next});
  let result,error;try{result=validateBuilder({title,depositPercent,lines})}catch(e){error=e.message}
  return <div className="sm:col-span-2 space-y-4">
- <input type="hidden" name="builderRequestId" value={requestId}/><input type="hidden" name="builderPayload" value={JSON.stringify({title,depositPercent,lines})}/>
+ <input type="hidden" name="builderRequestId" value={requestId}/><input type="hidden" name="builderPayload" value={JSON.stringify({title,depositPercent,lines})}/>{proposalId&&<input type="hidden" name="proposalId" value={proposalId}/>}
  <label className="block text-xs font-medium">Proposal title<input className="staff-field" required value={title} onChange={e=>setTitle(e.target.value)} placeholder="Portrait collection"/></label>
  <p className="text-xs">Add one or more package choices, then optional extras. The default package sets the starting price.</p>
  {lines.map((line,i)=><fieldset key={i} className="rounded-xl border p-3 space-y-2"><legend className="text-xs font-semibold">{line.kind==="package"?"Package":line.kind==="addon"?"Optional extra":"Required line"}</legend>
@@ -25,6 +25,6 @@ export default function StaffQuoteBuilder({catalog=[],requestId}){
  <div className="flex flex-wrap gap-2">{[["package","Add package"],["addon","Add optional extra"],["required","Add required line"]].map(([kind,label])=><button key={kind} type="button" disabled={lines.length>=30} className="border rounded-full px-3 py-2 text-xs" onClick={()=>setLines(old=>[...old,fresh(kind,kind==="required"||(kind==="package"&&!old.some(l=>l.kind==="package")))])}>{label}</button>)}</div>
  <label className="block text-xs">Deposit percentage<input type="number" required min="0" max="100" step=".01" className="staff-field" value={depositPercent} onChange={e=>setDeposit(e.target.value)}/></label>
  {result?<div className="rounded-xl bg-[#f5f0e7] p-3 text-sm space-y-1"><p>Starting total: <strong>{money(result.totalCents)}</strong></p><p>Deposit: {money(result.depositCents)}</p><p>Balance: {money(result.remainingCents)}</p></div>:<p className="text-xs text-gray-500">{error}</p>}
- <PendingSubmit disabled={!result} className="w-full rounded-full py-2.5 text-sm font-semibold bg-[#213029] text-white">Create proposal</PendingSubmit>
+ <PendingSubmit disabled={!result} className="w-full rounded-full py-2.5 text-sm font-semibold bg-[#213029] text-white">{submitLabel}</PendingSubmit>
  </div>;
 }

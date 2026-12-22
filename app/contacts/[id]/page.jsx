@@ -37,6 +37,7 @@ import {
   sendContract,
   sendInvoice,
   sendProposal,
+  authorizeSyntheticPortal,
 } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -156,7 +157,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
       .order("created_at", { ascending: false }),
     supabase
       .from("proposal_items")
-      .select(isDocumentStaging()?"id,proposal_id,name,quantity,unit_price,is_optional,is_selected,studio_choice_kind":"id,proposal_id,name,quantity,unit_price")
+      .select(isDocumentStaging()?"id,proposal_id,name,description,quantity,unit_price,is_optional,is_selected,studio_choice_kind":"id,proposal_id,name,quantity,unit_price")
       .eq("organization_id", orgId),
     supabase
       .from("contracts")
@@ -358,6 +359,14 @@ export default async function ContactWorkspace({ params, searchParams }) {
                       {money(proposal.total, proposal.currency)} · expires{" "}
                       {date(proposal.expires_at)}
                     </p>
+                    <ul className="mt-2 space-y-1 text-xs" style={{ color: C.muted }}>
+                      {data.proposalItems.filter((item) => item.proposal_id === proposal.id).map((item) => (
+                        <li key={item.id}>
+                          {item.name} · {item.quantity} × {money(item.unit_price, proposal.currency)}
+                          {item.is_optional ? (item.is_selected ? " · selected" : " · optional") : ""}
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                   <Badge>{proposal.status}</Badge>
                   {isDocumentStaging()&&owner&&(contact.organizations.slug==="the-story-room"||synthetic)&&["sent","viewed"].includes(proposal.status)&&builderQuotes?.some(q=>q.id===proposal.id&&q.studio_request_id)&&<InternalQuoteChoices key={proposal.id+":"+builderQuotes.find(q=>q.id===proposal.id).version} action={acceptInternalBuilderQuote} contactId={contact.id} proposalId={proposal.id} version={builderQuotes.find(q=>q.id===proposal.id).version} items={data.proposalItems.filter(i=>i.proposal_id===proposal.id)} story={contact.organizations.slug==="the-story-room"}/>}
@@ -374,10 +383,11 @@ export default async function ContactWorkspace({ params, searchParams }) {
                         value={proposal.id}
                       />
                       <button className="rounded-full px-3 py-2 text-xs font-semibold border">
-                        {proposal.status === "sent" ? "Retry email" : "Send"}
+                        {proposal.status === "sent" ? (isDocumentStaging() ? "Email disabled in staging" : "Retry email") : "Send"}
                       </button>
                     </form>
                   ) : null}
+                  {isDocumentStaging()&&proposal.status==="draft"&&builderQuotes?.some(q=>q.id===proposal.id&&q.studio_request_id)&&<form action={createProposal} className="basis-full mt-3"><input type="hidden" name="contactId" value={contact.id}/><input type="hidden" name="organizationId" value={orgId}/><StaffQuoteBuilder key={proposal.id+":edit:"+builderQuotes.find(q=>q.id===proposal.id).version} catalog={catalog||[]} requestId={crypto.randomUUID()} proposalId={proposal.id} initialTitle={proposal.title} initialDeposit={String((builderQuotes.find(q=>q.id===proposal.id).studio_deposit_bps||0)/100)} initialLines={data.proposalItems.filter(i=>i.proposal_id===proposal.id).map(item=>({kind:item.studio_choice_kind|| (item.is_optional?"addon":"required"),name:item.name,description:item.description||"",quantity:String(item.quantity),price:String(item.unit_price),selected:item.is_selected,catalogId:null,saveCatalog:false}))} submitLabel="Save draft quote"/></form>}
                 </div>
               ))}
               <form
@@ -479,7 +489,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
                         value={contract.id}
                       />
                       <button className="rounded-full px-3 py-2 text-xs font-semibold border">
-                        {contract.status === "sent" ? "Retry email" : "Send"}
+                        {contract.status === "sent" ? (isDocumentStaging() ? "Email disabled in staging" : "Retry email") : "Send"}
                       </button>
                     </form>
                   ) : null}
@@ -563,7 +573,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
                         value={invoice.id}
                       />
                       <button className="rounded-full px-3 py-2 text-xs font-semibold border">
-                        {invoice.status === "open" ? "Retry email" : "Send"}
+                        {invoice.status === "open" ? (isDocumentStaging() ? "Email disabled in staging" : "Retry email") : "Send"}
                       </button>
                     </form>
                   ) : null}
@@ -714,6 +724,17 @@ export default async function ContactWorkspace({ params, searchParams }) {
                     access CRM routes.
                   </p>
                 </div>
+              ) : isDocumentStaging() ? (
+                <form action={authorizeSyntheticPortal} className="space-y-3">
+                  <input type="hidden" name="contactId" value={contact.id} />
+                  <input type="hidden" name="organizationId" value={orgId} />
+                  <p className="text-sm" style={{ color: C.muted }}>
+                    Email invitations stay disabled. Authorize a synthetic portal account for {contact.email || "this contact"} without sending mail.
+                  </p>
+                  <input type="hidden" name="email" value={contact.email || ""} />
+                  <label className="block text-xs">Temporary staging password<input className="staff-field" type="password" name="password" minLength={12} required autoComplete="new-password"/></label>
+                  <button disabled={!contact.email} className="w-full rounded-full py-2.5 text-sm font-semibold text-white disabled:opacity-50" style={{ background: C.ink }}>Authorize synthetic portal account</button>
+                </form>
               ) : (
                 <form action={inviteClient}>
                   <input type="hidden" name="contactId" value={contact.id} />

@@ -44,6 +44,9 @@ describe("database security contract", () => {
     expect(sql).toContain("revoke all on function public.consume_rate_limit");
     expect(sql).toContain("studio_verify_zelle_payment");
     expect(sql).toContain("Owner or admin verification required");
+    expect(sql).toMatch(
+      /studio_record_stripe_payment[\s\S]+grant execute on function public.studio_record_stripe_payment[\s\S]+to service_role/,
+    );
   });
 
   it("isolates unified payment tables and keeps Zelle verification human-only", () => {
@@ -52,6 +55,10 @@ describe("database security contract", () => {
     expect(sql).toContain("awaiting bank verification");
     expect(sql).toContain("Test mode requires a DEMO- bank reference");
     expect(sql).toContain("Pixieset collection is limited to EC Creative Studios");
+    expect(sql).toContain("studio_payment_reservations");
+    expect(sql).toContain("create or replace function studio_document_private.test_reference_guard()");
+    expect(sql).toContain("Reserve Zelle before reporting a payment");
+    expect(sql).toContain("ledger_applied");
   });
 
   it("has uniqueness boundaries for every external retry surface", () => {

@@ -1,6 +1,7 @@
 "use server";
 import {validateBuilder} from "@/features/client-documents/quote-builder.mjs";
 import {isDocumentStaging} from "@/lib/document-staging";
+import {emailFailureMessage} from "@/features/payments/reservations.mjs";
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -29,16 +30,15 @@ async function deliverDocumentEmail(
   { organizationId, contactId, documentId, kind, number, subject },
 ) {
   // Staging only marks the document state; never send a provider email.
-  if (isDocumentStaging()) return;
+  if (isDocumentStaging())
+    throw new Error(emailFailureMessage({ staging: true }));
   const env = getServerEnv();
   if (
     !env.RESEND_API_KEY ||
     !env.RESEND_FROM_EMAIL ||
     !env.NEXT_PUBLIC_PORTAL_URL
   )
-    throw new Error(
-      "Resend, sender email, and portal URL must be configured before sending documents.",
-    );
+    throw new Error(emailFailureMessage({ resendConfigured: false }));
   const [{ data: contact }, { data: organization }] = await Promise.all([
     supabase
       .from("contacts")
@@ -117,10 +117,18 @@ async function deliverDocumentEmail(
 export async function createProposal(formData) {
   const contactId = String(formData.get("contactId") || "");
   const organizationId = String(formData.get("organizationId") || "");
-  if(isDocumentStaging()&&formData.has("builderPayload")){
+  if(isDocumentStaging()&&formData.has("builderPayload")&&!formData.get("proposalId")){
     let input;try{input=validateBuilder(JSON.parse(String(formData.get("builderPayload"))))}catch(e){fail(contactId,e.message)}
     const {supabase}=await requireOrganizationMembership(organizationId,["owner","admin","manager","staff"]);
     const {error}=await supabase.rpc("studio_create_builder_quote",{org_id:organizationId,target_contact_id:contactId,target_opportunity_id:String(formData.get("opportunityId")||"")||null,proposal_title:input.title,lines:input.lines,deposit_bps:input.depositBps,request_id:String(formData.get("builderRequestId"))});
+    if(error)fail(contactId,error.message);
+    refresh(contactId);redirect(`/contacts/${contactId}?saved=quote`);
+  }
+  if(isDocumentStaging()&&formData.has("proposalId")&&formData.has("builderPayload")){
+    const proposalId=String(formData.get("proposalId")||"");
+    let input;try{input=validateBuilder(JSON.parse(String(formData.get("builderPayload"))))}catch(e){fail(contactId,e.message)}
+    const {supabase}=await requireOrganizationMembership(organizationId,["owner","admin","manager","staff"]);
+    const {error}=await supabase.rpc("studio_update_builder_quote",{target_proposal_id:proposalId,proposal_title:input.title,lines:input.lines,deposit_bps:input.depositBps,request_id:String(formData.get("builderRequestId"))});
     if(error)fail(contactId,error.message);
     refresh(contactId);redirect(`/contacts/${contactId}?saved=quote`);
   }
@@ -178,10 +186,7 @@ export async function sendProposal(formData) {
       subject: `Your proposal ${proposal.number} is ready`,
     });
   } catch (emailError) {
-    fail(
-      contactId,
-      `Proposal marked sent, but email failed: ${emailError.message}`,
-    );
+    fail(contactId, emailError.message);
   }
   refresh(contactId);
 }
@@ -231,10 +236,7 @@ export async function sendContract(formData) {
       subject: `Please review and sign ${contract.number}`,
     });
   } catch (emailError) {
-    fail(
-      contactId,
-      `Contract marked sent, but email failed: ${emailError.message}`,
-    );
+    fail(contactId, emailError.message);
   }
   refresh(contactId);
 }
@@ -297,10 +299,7 @@ export async function sendInvoice(formData) {
       subject: `Invoice ${invoice.number} is ready`,
     });
   } catch (emailError) {
-    fail(
-      contactId,
-      `Invoice marked sent, but email failed: ${emailError.message}`,
-    );
+    fail(contactId, emailError.message);
   }
   refresh(contactId);
 }
@@ -354,6 +353,38 @@ export async function scheduleAppointment(formData) {
         ? "That team member is already booked during this time."
         : error.message,
     );
+  refresh(contactId);
+}
+
+export async function authorizeSyntheticPortal(formData) {
+  const contactId = String(formData.get("contactId") || "");
+  if (!isDocumentStaging()) fail(contactId, "Synthetic portal accounts are staging-only.");
+  const organizationId = String(formData.get("organizationId") || "");
+  const email = String(formData.get("email") || "").trim().toLowerCase();
+  const password = String(formData.get("password") || "");
+  if (!/@(?:example\.com|example\.invalid)$/i.test(email) || password.length < 12)
+    fail(contactId, "Use a synthetic example.invalid email and a password of at least 12 characters.");
+  await requireOrganizationMembership(organizationId, ["owner", "admin"]);
+  const admin = createSupabaseAdminClient();
+  const { data: contact } = await admin.from("contacts").select("id,email,first_name,last_name,organization_id").eq("id", contactId).eq("organization_id", organizationId).maybeSingle();
+  if (!contact || contact.email?.toLowerCase() !== email)
+    fail(contactId, "Synthetic contact email does not match.");
+  let userId;
+  const created = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+  if (created.data?.user) userId = created.data.user.id;
+  if (!userId) {
+    for (let page = 1; page <= 10 && !userId; page += 1) {
+      const listed = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+      userId = listed.data?.users?.find((item) => item.email?.toLowerCase() === email)?.id;
+      if ((listed.data?.users?.length || 0) < 1000) break;
+    }
+  }
+  if (!userId) fail(contactId, created.error?.message || "Synthetic portal account could not be authorized.");
+  const { error } = await admin.from("client_portal_memberships").upsert(
+    { organization_id: organizationId, contact_id: contactId, user_id: userId, status: "active" },
+    { onConflict: "organization_id,user_id,contact_id" },
+  );
+  if (error) fail(contactId, error.message);
   refresh(contactId);
 }
 

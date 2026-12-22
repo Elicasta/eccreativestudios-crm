@@ -21,7 +21,6 @@ export const inquirySchema = z
 export const checkoutSchema = z.object({
   organizationId: z.uuid(),
   invoiceId: z.uuid(),
-  idempotencyKey: z.string().min(12).max(160),
   purpose: z.enum(["deposit", "remaining", "full"]).default("remaining"),
 });
 

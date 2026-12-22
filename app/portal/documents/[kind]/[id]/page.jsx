@@ -22,14 +22,16 @@ export default async function Page({params,searchParams}){
  if(itemsError)throw new Error("Unable to load document items");
  let payment=null;
  if(!quote){
-  const [{data:workflow},{data:settings},{data:payments},{data:reports}]=await Promise.all([
-   supabase.from("studio_invoice_workflows").select("state,route,snapshot").eq("invoice_id",doc.id).maybeSingle(),
+  const [{data:workflow},{data:settings},{data:payments},{data:reports},{data:reservation}]=await Promise.all([
+   supabase.from("studio_invoice_workflows").select("state,route,snapshot,external_reference,pixieset_balance_verified_at,pixieset_cancelled_at").eq("invoice_id",doc.id).maybeSingle(),
    supabase.from("studio_payment_settings").select("zelle_recipient_name,zelle_recipient_handle,zelle_instructions,zelle_verified,zelle_enabled,stripe_enabled").eq("organization_id",doc.organization_id).maybeSingle(),
    supabase.from("payments").select("id,amount,currency,status,method,received_at,receipt_number,purpose").eq("invoice_id",doc.id).eq("organization_id",doc.organization_id).order("created_at"),
-   supabase.from("studio_zelle_reports").select("id,status,amount_cents,purpose").eq("invoice_id",doc.id).eq("status","pending").maybeSingle()
+   supabase.from("studio_zelle_reports").select("id,status,amount_cents,purpose").eq("invoice_id",doc.id).eq("status","pending").maybeSingle(),
+   supabase.from("studio_payment_reservations").select("id,channel,purpose,amount_cents,status,checkout_url").eq("invoice_id",doc.id).eq("status","active").maybeSingle()
   ]);
+  const pixiesetBlocked=org.slug==="ec-creative-studios"&&workflow?.route==="pixieset"&&workflow?.external_reference&&["transfer_review","open"].includes(workflow?.state)&&!workflow?.pixieset_balance_verified_at&&!workflow?.pixieset_cancelled_at;
   const channels=collectionChannelsForSlug(org.slug).filter(channel=>channel!=="stripe"||(settings?.stripe_enabled!==false&&stagingStripeAllowed({staging:true})));
-  payment={depositCents:Number(workflow?.snapshot?.depositCents||0),channels:workflow?.state==="open"||!workflow?channels.filter(channel=>channel!=="pixieset"||workflow?.state==="open"):[],zelle:settings,payments:payments||[],pendingZelle:reports,pixiesetNote:org.slug==="ec-creative-studios"?(Number(doc.balance_due)>0?"Pixieset remains available only for the outstanding Studio OS balance. Stripe or Zelle payments reduce that balance first.":"This invoice is paid in Studio OS. Do not collect again through Pixieset."):null};
+  payment={depositCents:Number(workflow?.snapshot?.depositCents||0),channels:workflow?.state==="open"||!workflow?channels.filter(channel=>channel!=="pixieset"||workflow?.state==="open"):[],zelle:settings,payments:payments||[],pendingZelle:reports,reservation:reservation||null,collectionBlocked:pixiesetBlocked?"An external Pixieset invoice is active. Card and Zelle stay closed until the studio verifies the Pixieset balance or cancellation.":"",pixiesetNote:org.slug==="ec-creative-studios"?(Number(doc.balance_due)>0?"Pixieset remains available only for the outstanding Studio OS balance after the external invoice is verified.":"This invoice is paid in Studio OS. Do not collect again through Pixieset."):null};
  }
  const p=await searchParams;
  return <RealClientDocument kind={kind} doc={doc} items={items||[]} client={[contact.first_name,contact.last_name].filter(Boolean).join(" ")} error={p?.error} brand={org.name} payment={payment} organizationId={doc.organization_id}/>;
