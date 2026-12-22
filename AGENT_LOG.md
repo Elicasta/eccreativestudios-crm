@@ -131,3 +131,10 @@ Merged `origin/feat/frost-workspace-foundation` into `cursor/demo-ux-pass-eb7e` 
 - Prepared an expiring one-time enrollment for the requested owner identity in a private staging-only schema. The enrollment assigns active owner memberships in both businesses only after the Auth user is verified. It cannot be called through the Data API. No password or email is committed to this public repository.
 - Transactional test passed: an unconfirmed synthetic identity received zero memberships; email confirmation granted exactly two owner memberships, consumed the enrollment, and the test transaction rolled back. An unassigned signed-in identity sees zero organizations.
 - Verified a protected staging preview served the configured login page, redirected unauthenticated access to login, and blocked provider routes (503). Real owner login and client portal workflows still require an Auth account and new server-only credentials. Keep the demo's synthetic workspace isolation unchanged.
+
+
+## 2026-12-21 — client document recovery
+
+- Recovered the warm editorial styling and package/optional-extra selection patterns from ECCS prototype ClientApp/AdminApp and the ECCS-OS proposal design. Added an isolated `/demo/client-documents` route, guarded to Vercel Preview or local development, with two independent brand experiences.
+- Quote choices, integer-cent totals, illustrative 30% deposit and immutable acceptance snapshots are synthetic and in-memory only. Invoice displays pending Pixieset handoff, never a fake paid state. No DB writes, client data, checkout or provider execution. Sample prices and deposit are not approved catalog terms.
+- Added pricing tests. Production and the existing staging branch are untouched. Next: approve the visual design, then wire real document versions, client access, approval/audit records and a verified Pixieset handoff.
