@@ -1,12 +1,12 @@
 import { jsonError, jsonOk, noStoreHeaders, routeError } from "@/lib/api";
-import { centsFromAmount, checkoutSchema } from "@/domain/schemas";
+import { checkoutSchema } from "@/domain/schemas";
 import { getServerEnv } from "@/lib/env";
 import { requireUser } from "@/lib/supabase/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getStripe } from "@/lib/stripe";
 import { isDocumentStaging } from "@/lib/document-staging";
 import { stagingStripeAllowed } from "@/lib/stripe-mode";
-import { dollarsToCents, payableCents } from "@/features/payments/ledger.mjs";
+import { reservationIdempotencyKey } from "@/features/payments/reservations.mjs";
 
 export async function POST(request) {
   try {
@@ -38,56 +38,37 @@ export async function POST(request) {
       .eq("id", invoice.contact_id)
       .eq("organization_id", input.organizationId)
       .maybeSingle();
-    if (
-      !["open", "partially_paid", "past_due"].includes(invoice.status) ||
-      Number(invoice.balance_due) <= 0
-    ) {
-      return jsonError(
-        "This invoice does not have a payable balance.",
-        409,
-        "invoice_not_payable",
-      );
-    }
 
-    const { data: workflow } = await supabase
-      .from("studio_invoice_workflows")
-      .select("state, snapshot, route")
-      .eq("invoice_id", invoice.id)
-      .eq("organization_id", input.organizationId)
-      .maybeSingle();
-    if (workflow && workflow.state !== "open")
+    const { data: reservation, error: reserveError } = await supabase.rpc(
+      "studio_reserve_invoice_payment",
+      {
+        target_invoice_id: invoice.id,
+        payment_channel: "stripe",
+        payment_purpose: input.purpose,
+      },
+    );
+    if (reserveError || !reservation)
       return jsonError(
-        "Studio approval is required before payment.",
+        reserveError?.message || "The invoice payment could not be reserved.",
         409,
-        "invoice_not_open",
+        "reservation_failed",
       );
-
-    let amount;
-    try {
-      amount = payableCents({
-        totalCents: dollarsToCents(invoice.total),
-        amountPaidCents: dollarsToCents(invoice.amount_paid),
-        depositCents: Number(workflow?.snapshot?.depositCents || 0),
-        purpose: input.purpose,
-      });
-    } catch (amountError) {
-      return jsonError(amountError.message, 409, "invalid_purpose");
-    }
-    if (!Number.isSafeInteger(amount) || amount < 50)
-      return jsonError(
-        "The invoice balance is not valid for card payment.",
-        422,
-        "invalid_amount",
-      );
-    if (amount > centsFromAmount(invoice.balance_due))
-      return jsonError(
-        "The requested amount exceeds the outstanding balance.",
-        409,
-        "overpayment_blocked",
+    if (reservation.checkout_url && reservation.stripe_session_id)
+      return jsonOk(
+        {
+          checkoutUrl: reservation.checkout_url,
+          sessionId: reservation.stripe_session_id,
+          amountCents: reservation.amount_cents,
+          reservationId: reservation.id,
+        },
+        200,
+        noStoreHeaders(),
       );
 
     const env = getServerEnv();
-    const appUrl = isDocumentStaging() ? new URL(request.url).origin : (env.NEXT_PUBLIC_APP_URL || "http://localhost:3000");
+    const appUrl = isDocumentStaging()
+      ? new URL(request.url).origin
+      : env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
     const stripe = getStripe();
     const session = await stripe.checkout.sessions.create(
       {
@@ -99,9 +80,9 @@ export async function POST(request) {
             quantity: 1,
             price_data: {
               currency: invoice.currency.toLowerCase(),
-              unit_amount: amount,
+              unit_amount: reservation.amount_cents,
               product_data: {
-                name: `Invoice ${invoice.number} · ${input.purpose}`,
+                name: `Invoice ${invoice.number} · ${reservation.purpose}`,
               },
             },
           },
@@ -109,40 +90,49 @@ export async function POST(request) {
         metadata: {
           organization_id: input.organizationId,
           invoice_id: invoice.id,
-          purpose: input.purpose,
-          amount_cents: String(amount),
+          purpose: reservation.purpose,
+          amount_cents: String(reservation.amount_cents),
+          reservation_id: reservation.id,
         },
         payment_intent_data: {
           metadata: {
             organization_id: input.organizationId,
             invoice_id: invoice.id,
-            purpose: input.purpose,
-            amount_cents: String(amount),
+            purpose: reservation.purpose,
+            amount_cents: String(reservation.amount_cents),
+            reservation_id: reservation.id,
           },
         },
         success_url: `${appUrl}/payments/success?session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${appUrl}/payments/cancelled?invoice=${invoice.id}`,
       },
+      { idempotencyKey: reservationIdempotencyKey(reservation.id) },
+    );
+    const admin = createSupabaseAdminClient();
+    const { data: attached, error: attachError } = await admin.rpc(
+      "studio_attach_checkout_session",
       {
-        idempotencyKey: `checkout:${input.organizationId}:${input.invoiceId}:${input.purpose}:${input.idempotencyKey}`,
+        reservation_id: reservation.id,
+        session_id: session.id,
+        session_url: session.url,
+        session_expires_at: session.expires_at
+          ? new Date(session.expires_at * 1000).toISOString()
+          : reservation.expires_at,
       },
     );
-    try {
-      const admin = createSupabaseAdminClient();
-      await admin.from("studio_checkout_sessions").insert({
-        organization_id: input.organizationId,
-        invoice_id: invoice.id,
-        purpose: input.purpose,
-        amount_cents: amount,
-        stripe_session_id: session.id,
-        status: "open",
-      });
-    } catch {
-      // Ledger uniqueness still lives on the verified webhook. A missing staging
-      // table must not invent a paid invoice.
-    }
+    if (attachError || !attached?.checkout_url)
+      return jsonError(
+        attachError?.message || "Checkout session could not be persisted.",
+        500,
+        "session_persist_failed",
+      );
     return jsonOk(
-      { checkoutUrl: session.url, sessionId: session.id, amountCents: amount },
+      {
+        checkoutUrl: attached.checkout_url,
+        sessionId: attached.stripe_session_id,
+        amountCents: attached.amount_cents,
+        reservationId: attached.id,
+      },
       201,
       noStoreHeaders(),
     );

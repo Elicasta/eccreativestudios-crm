@@ -117,23 +117,60 @@ export async function POST(request) {
           if (error) throw error;
         }
       }
-      if (event.type === "charge.refunded") {
-        const charge = event.data.object;
-        const paymentIntentId =
-          typeof charge.payment_intent === "string"
-            ? charge.payment_intent
-            : charge.payment_intent?.id;
-        const orgId = charge.metadata?.organization_id;
-        if (paymentIntentId && orgId) {
-          const refund = charge.refunds?.data?.[0];
-          const { error } = await supabase.rpc("studio_record_stripe_refund", {
-            org_id: orgId,
-            payment_intent_id: paymentIntentId,
-            refund_id: refund?.id || `refund:${charge.id}:${charge.amount_refunded}`,
-            amount_refunded: (refund?.amount || charge.amount_refunded) / 100,
-            refund_status: refund?.status || "succeeded",
+      if (event.type === "checkout.session.expired") {
+        const session = event.data.object;
+        if (session?.id) {
+          const { error } = await supabase.rpc("studio_expire_stripe_reservation", {
+            session_id: session.id,
           });
           if (error) throw error;
+        }
+      }
+      if (event.type === "charge.refunded" || event.type === "refund.updated" || event.type === "refund.created") {
+        const object = event.data.object;
+        const charge =
+          event.type === "charge.refunded"
+            ? object
+            : object.charge
+              ? await stripe.charges.retrieve(
+                  typeof object.charge === "string" ? object.charge : object.charge.id,
+                  { expand: ["refunds"] },
+                )
+              : null;
+        const paymentIntentId =
+          typeof (charge?.payment_intent || object.payment_intent) === "string"
+            ? charge?.payment_intent || object.payment_intent
+            : (charge?.payment_intent || object.payment_intent)?.id;
+        let orgId = charge?.metadata?.organization_id || object.metadata?.organization_id || null;
+        if (!orgId && paymentIntentId) {
+          const intent = await stripe.paymentIntents.retrieve(paymentIntentId);
+          orgId = intent.metadata?.organization_id || null;
+        }
+        if (paymentIntentId && orgId) {
+          const refunds =
+            event.type === "charge.refunded"
+              ? charge.refunds?.data?.length
+                ? charge.refunds.data
+                : (
+                    await stripe.refunds.list({
+                      charge: charge.id,
+                      limit: 100,
+                    })
+                  ).data
+              : [object];
+          if (!refunds.length) throw new Error("Stripe refund evidence is incomplete.");
+          for (const refund of refunds) {
+            if (!refund?.id || !Number.isSafeInteger(refund.amount))
+              throw new Error("Stripe refund evidence is incomplete.");
+            const { error } = await supabase.rpc("studio_record_stripe_refund", {
+              org_id: orgId,
+              payment_intent_id: paymentIntentId,
+              refund_id: refund.id,
+              amount_refunded: refund.amount / 100,
+              refund_status: refund.status || "succeeded",
+            });
+            if (error) throw error;
+          }
         }
       }
       if (
@@ -157,6 +194,7 @@ export async function POST(request) {
             payment_intent_id: paymentIntentId,
             dispute_id: dispute.id,
             dispute_status: dispute.status,
+            dispute_amount: Number.isSafeInteger(dispute.amount) ? dispute.amount / 100 : null,
           });
           if (error) throw error;
         }

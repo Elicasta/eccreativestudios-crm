@@ -25,7 +25,7 @@ export default function RealClientDocument({kind,doc,items,client,error,brand="E
  {quote&&canAccept&&!canChoose&&selected.map(id=><input key={id} type="hidden" name="optionalId" value={id}/>)}
  {quote&&doc.terms&&<section className={styles.payment}><h2>Terms</h2><p className="whitespace-pre-wrap">{doc.terms}</p></section>}
  {!quote&&doc.memo&&<p className={styles.sub}>{doc.memo}</p>}
- {!quote&&payment&&<PaymentPanel invoice={doc} organizationId={organizationId} depositCents={payment.depositCents} channels={payment.channels} zelle={payment.zelle} payments={payment.payments} pendingZelle={payment.pendingZelle} pixiesetNote={payment.pixiesetNote}/>}
+ {!quote&&payment&&<PaymentPanel invoice={doc} organizationId={organizationId} depositCents={payment.depositCents} channels={payment.channels} zelle={payment.zelle} payments={payment.payments} pendingZelle={payment.pendingZelle} pixiesetNote={payment.pixiesetNote} reservation={payment.reservation} collectionBlocked={payment.collectionBlocked}/>}
  </section><aside className={styles.summary} aria-live="polite"><p className={styles.eyebrow}>Your investment</p><h2>{quote?"Proposal summary":"Invoice summary"}</h2>{chosen.map(i=><div key={i.id} className={styles.summaryLine}><span>{i.name}</span><span>{money(cents(Number(i.quantity)*Number(i.unit_price)))}</span></div>)}
  {Number(doc.discount_total)!==0&&<div className={styles.summaryLine}><span>Discount</span><span>−{money(cents(doc.discount_total))}</span></div>}
  {Number(doc.tax_total)!==0&&<div className={styles.summaryLine}><span>Tax</span><span>{money(cents(doc.tax_total))}</span></div>}
