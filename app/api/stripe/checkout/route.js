@@ -87,7 +87,7 @@ export async function POST(request) {
       );
 
     const env = getServerEnv();
-    const appUrl = env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+    const appUrl = isDocumentStaging() ? new URL(request.url).origin : (env.NEXT_PUBLIC_APP_URL || "http://localhost:3000");
     const stripe = getStripe();
     const session = await stripe.checkout.sessions.create(
       {

@@ -24,6 +24,8 @@ export async function POST(request) {
       signature,
       env.STRIPE_WEBHOOK_SECRET,
     );
+    if (isDocumentStaging() && event.livemode !== false)
+      return jsonError("Live Stripe events are forbidden in staging.", 400, "live_event_blocked");
     const supabase = createSupabaseAdminClient();
     const organizationId =
       event.data.object?.metadata?.organization_id ||

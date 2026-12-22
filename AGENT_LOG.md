@@ -250,3 +250,9 @@ Merged `origin/feat/frost-workspace-foundation` into `cursor/demo-ux-pass-eb7e` 
 - Invoice deposit and remainder are shown using stored snapshot cents; pending UI buttons prevent repeat submit. Workspace-specific contract title, demo loading/title and gallery copy, form refresh and row wrapping improved.
 - Separate workspace membership and organization queries remove the remaining selected embeds. Synthetic QA records retained. No production migration, payment, email or Pixieset transfer.
 - Regression tests: revised quote builder, EC quote builder, and invoice workflow rollback suites passed before applying the migration. Retest hosted UI before promoting anything.
+
+
+## 2026-12-21 — payment staging preflight
+- Corrected Zelle request ambiguity and scoped replay to the authorized invoice/workspace; fixed verified Stripe refund/dispute state updates and cents test. Unified payments, quote builder, EC quote builder and invoice workflow passed rollback runs against isolated staging.
+- Payment mode remains test only. The existing checkout creates an external session before persisting it and swallows insert failures; concurrent checkout attempts or different payment channels may charge before a ledger overpayment rejection. Do not enable live payments until an invoice-level reservation/expiration and reconciliation flow is implemented and tested. PIXIESET balances are ledger caps, not external invoice cancellation.
+- Stripe account credentials are not available for the intended studio; do not use the unrelated Send Toolkit account.
