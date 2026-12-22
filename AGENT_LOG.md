@@ -264,7 +264,7 @@ Merged `origin/feat/frost-workspace-foundation` into `cursor/demo-ux-pass-eb7e` 
 Follow-up against `feat/ec-studio-os-backend` at `5aff2a05f`. No production merge, live keys, real payments, invitation emails or bank credentials.
 
 ### Reservations
-- New migration `supabase/migrations/20261222053000_studio_payment_reservations.sql`.
+- New migration `supabase/migrations/20261222053615_studio_payment_reservations.sql`.
 - `studio_reserve_invoice_payment` locks one active reservation per invoice before Stripe Checkout or Zelle instructions.
 - Deposit, remaining and full purposes are mutually exclusive. Stripe, Zelle and an unverified Pixieset invoice cannot collect at the same time.
 - Stripe idempotency keys are `reserve:<reservation id>`. Checkout fails closed if session persistence fails.
@@ -294,7 +294,7 @@ Follow-up against `feat/ec-studio-os-backend` at `5aff2a05f`. No production merg
 - `npm run build` — Next.js 15 production build passed.
 
 ### Remaining blockers
-1. Apply `20261222053000_studio_payment_reservations.sql` to isolated `ec-studio-os` staging only.
+1. Apply `20261222053615_studio_payment_reservations.sql` to isolated `ec-studio-os` staging only.
 2. Add Stripe **test** keys on the preview: `STRIPE_SECRET_KEY=sk_test_...` and `STRIPE_WEBHOOK_SECRET`. The current `feat/ec-studio-os-backend` preview env has the isolated Supabase URL and staging flag, but no Stripe keys.
 3. Point a Stripe test webhook at `/api/stripe/webhooks`, including `checkout.session.expired`, refund and dispute events.
 4. Create the synthetic portal Auth users from the contact page after the migration is applied. Do not enable invitation email.
@@ -304,3 +304,5 @@ Follow-up against `feat/ec-studio-os-backend` at `5aff2a05f`. No production merg
 ## 2026-12-22 staging preflight
 - The reservation and unified-payment rollback suites passed against the actual isolated Supabase project. Tightened positive Pixieset-balance blocking and aligned portal controls, added regression coverage; allowed exactly two authenticated staging-only upload routes through middleware; added reserved example.test fixture emails to synthetic portal authorization.
 - Stripe sandbox credentials remain absent; live payment providers remain disabled. No production changes.
+
+- Applied corrected reservation migration to isolated staging as `20261222053615`; all five rollback suites passed after application. Main and production remain unchanged.
