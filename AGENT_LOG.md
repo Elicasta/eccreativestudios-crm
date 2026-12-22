@@ -306,3 +306,9 @@ Follow-up against `feat/ec-studio-os-backend` at `5aff2a05f`. No production merg
 - Stripe sandbox credentials remain absent; live payment providers remain disabled. No production changes.
 
 - Applied corrected reservation migration to isolated staging as `20261222053615`; all five rollback suites passed after application. Main and production remain unchanged.
+
+
+## 2026-12-22 — staging portal auth and synthetic accounting QA
+- Supabase edge logs confirmed 401 from staging admin contact lookups; Vercel branch service-role variable is present but write-only. Replace with a valid staging project credential, never production. Portal auth uses membership-scoped contact lookup and surfaces admin API rejection instead of email mismatch; unique synthetic contacts enforced.
+- Aligned synthetic example.test/QA recognition in SQL and UI. Added staged synthetic payment seed (pi_demo_, one per invoice, only synthetic owner/admin, no competing collection), duplicate replay, refund, lost/won dispute rollback test. Applied isolated migration 20261222061135; rollback regression passed after application.
+- Added success feedback and payment activity audit display, disabled staging retry email and no provider send on staging. Production remains untouched. Stripe sandbox and portal login still need credential setup and authenticated retest.

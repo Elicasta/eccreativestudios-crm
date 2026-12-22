@@ -176,6 +176,7 @@ export async function sendProposal(formData) {
     target_proposal_id: proposalId,
   });
   if (error) fail(contactId, error.message);
+  if(isDocumentStaging()){refresh(contactId);redirect(`/contacts/${contactId}?saved=staging-sent`);}
   try {
     await deliverDocumentEmail(supabase, {
       organizationId: proposal.organization_id,
@@ -226,6 +227,7 @@ export async function sendContract(formData) {
     target_contract_id: contractId,
   });
   if (error) fail(contactId, error.message);
+  if(isDocumentStaging()){refresh(contactId);redirect(`/contacts/${contactId}?saved=staging-sent`);}
   try {
     await deliverDocumentEmail(supabase, {
       organizationId: contract.organization_id,
@@ -364,28 +366,39 @@ export async function authorizeSyntheticPortal(formData) {
   const password = String(formData.get("password") || "");
   if (!/@(?:example\.com|example\.invalid|example\.test)$/i.test(email) || password.length < 12)
     fail(contactId, "Use a synthetic example.test, example.com or example.invalid email and a password of at least 12 characters.");
-  await requireOrganizationMembership(organizationId, ["owner", "admin"]);
-  const admin = createSupabaseAdminClient();
-  const { data: contact } = await admin.from("contacts").select("id,email,first_name,last_name,organization_id").eq("id", contactId).eq("organization_id", organizationId).maybeSingle();
+  const {supabase} = await requireOrganizationMembership(organizationId, ["owner", "admin"]);
+  const { data: contact, error: contactError } = await supabase.from("contacts").select("id,email,first_name,last_name,organization_id").eq("id", contactId).eq("organization_id", organizationId).maybeSingle();
+  if (contactError) fail(contactId, "Contact lookup failed: " + contactError.message);
   if (!contact || contact.email?.toLowerCase() !== email)
     fail(contactId, "Synthetic contact email does not match.");
+  let admin;
+  try {admin = createSupabaseAdminClient();} catch {fail(contactId, "Staging Supabase admin configuration is missing or invalid.");}
   let userId;
   const created = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+  if (created.error && !["email_exists", "user_already_exists"].includes(created.error.code)) {
+    if ([401,403].includes(created.error.status)) fail(contactId, "Staging Supabase rejected the service-role key. Replace SUPABASE_SERVICE_ROLE_KEY in the staging Vercel preview.");
+    fail(contactId, "Synthetic portal authorization failed: " + created.error.message);
+  }
   if (created.data?.user) userId = created.data.user.id;
   if (!userId) {
     for (let page = 1; page <= 10 && !userId; page += 1) {
       const listed = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+      if (listed.error) fail(contactId, "Synthetic account lookup failed: " + listed.error.message);
       userId = listed.data?.users?.find((item) => item.email?.toLowerCase() === email)?.id;
       if ((listed.data?.users?.length || 0) < 1000) break;
     }
   }
   if (!userId) fail(contactId, created.error?.message || "Synthetic portal account could not be authorized.");
+  const {data:existingMemberships,error:membershipError}=await admin.from("client_portal_memberships").select("organization_id,contact_id").eq("user_id",userId).eq("status","active");
+  if(membershipError)fail(contactId,"Synthetic membership lookup failed: "+membershipError.message);
+  if(existingMemberships?.some(m=>m.organization_id!==organizationId||m.contact_id!==contactId))fail(contactId,"This synthetic email is already assigned to another client. Create a unique test email.");
   const { error } = await admin.from("client_portal_memberships").upsert(
     { organization_id: organizationId, contact_id: contactId, user_id: userId, status: "active" },
     { onConflict: "organization_id,user_id,contact_id" },
   );
   if (error) fail(contactId, error.message);
   refresh(contactId);
+  redirect(`/contacts/${contactId}?saved=${created.data?.user?"portal":"portal-existing"}`);
 }
 
 export async function inviteClient(formData) {

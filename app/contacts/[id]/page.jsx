@@ -116,7 +116,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
   if(!organization)notFound();
   const contact={...contactRow,organizations:organization};
   const owner=["owner","admin"].includes(membership.role);
-  const synthetic=isDocumentStaging()&&owner&&/@(?:example\.com|example\.invalid)$/i.test(contact.email||"")&&/test|synthetic|demo|preview/i.test([contact.first_name,contact.last_name].join(" "));
+  const synthetic=isDocumentStaging()&&owner&&/@(?:example\.com|example\.invalid|example\.test)$/i.test(contact.email||"")&&/test|synthetic|demo|preview|qa/i.test([contact.first_name,contact.last_name].join(" "));
   const [
     opportunities,
     stages,
@@ -271,7 +271,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
           <ArrowLeft className="h-4 w-4" />
           Back to CRM
         </Link>
-        {query?.saved && <p role="status" className="rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">Changes saved.</p>}
+        {query?.saved && <p role="status" className="rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">{query.saved==="staging-sent"?"Document marked sent. No email sent in staging.":query.saved==="portal-existing"?"Existing synthetic account authorized. Its original password was not changed.":query.saved==="portal"?"Synthetic portal account authorized. Use its email and password to sign in.":"Changes saved."}</p>}
         {query?.error ? (
           <div
             role="alert"
@@ -382,7 +382,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
                         name="proposalId"
                         value={proposal.id}
                       />
-                      <button className="rounded-full px-3 py-2 text-xs font-semibold border">
+                      <button disabled={isDocumentStaging()&&proposal.status==="sent"} className="rounded-full px-3 py-2 text-xs font-semibold border">
                         {proposal.status === "sent" ? (isDocumentStaging() ? "Email disabled in staging" : "Retry email") : "Send"}
                       </button>
                     </form>
@@ -488,7 +488,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
                         name="contractId"
                         value={contract.id}
                       />
-                      <button className="rounded-full px-3 py-2 text-xs font-semibold border">
+                      <button disabled={isDocumentStaging()&&contract.status==="sent"} className="rounded-full px-3 py-2 text-xs font-semibold border">
                         {contract.status === "sent" ? (isDocumentStaging() ? "Email disabled in staging" : "Retry email") : "Send"}
                       </button>
                     </form>
@@ -572,7 +572,7 @@ export default async function ContactWorkspace({ params, searchParams }) {
                         name="invoiceId"
                         value={invoice.id}
                       />
-                      <button className="rounded-full px-3 py-2 text-xs font-semibold border">
+                      <button disabled={isDocumentStaging()&&invoice.status==="open"} className="rounded-full px-3 py-2 text-xs font-semibold border">
                         {invoice.status === "open" ? (isDocumentStaging() ? "Email disabled in staging" : "Retry email") : "Send"}
                       </button>
                     </form>
