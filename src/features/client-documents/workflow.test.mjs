@@ -1,0 +1,15 @@
+import {describe,it,expect} from "vitest";
+import {documents,createAcceptedSnapshot} from "./model.mjs";
+import {newWorkflow,workflowCommand,transferPayload,paymentRouteForSlug} from "./workflow.mjs";
+const start=brand=>newWorkflow(brand,documents[brand].number,createAcceptedSnapshot(documents[brand],brand==="eccs"?"luxe":"heirloom",[]));
+const actor=(brand,role)=>({id:role,role,brand});
+const run=(s,type,role,fields={},id=type)=>workflowCommand(s,{id,type,...fields},actor(s.brand,role));
+describe("business document workflow",()=>{
+ it("requires approval before a Pixieset transfer packet is exposed",()=>{const s=start("eccs");expect(()=>transferPayload(s)).toThrow();expect(()=>run(s,"approve","agent")).toThrow();const a=run(s,"approve","owner");expect(transferPayload(a).totalCents).toBe(89500);expect(transferPayload(a).idempotencyKey).toBe("EC-PREVIEW-001:v1")});
+ it("does not open payment until human verification matches the invoice",()=>{const a=run(start("eccs"),"approve","owner");const t=run(a,"report_transfer","agent",{reference:"PX-1"});expect(()=>run(t,"verify_transfer","agent",{reference:"PX-1",amount:89500,currency:"USD"})).toThrow();expect(()=>run(t,"verify_transfer","owner",{reference:"PX-1",amount:1,currency:"USD"})).toThrow();expect(run(t,"verify_transfer","owner",{reference:"PX-1",amount:89500,currency:"USD"}).status).toBe("open")});
+ it("Story Room opens internally and cannot create Pixieset work",()=>{const s=run(start("story"),"approve","owner");expect(s.status).toBe("open");expect(()=>transferPayload(s)).toThrow();expect(()=>run(s,"report_transfer","agent",{reference:"PX-1"})).toThrow()});
+ it("rejects cross-workspace actors",()=>expect(()=>workflowCommand(start("eccs"),{id:"a",type:"approve"},actor("story","owner"))).toThrow());
+ it("deduplicates commands and detects conflicting replays",()=>{const s=start("story");const a=run(s,"approve","owner");expect(run(a,"approve","owner")).toBe(a);expect(()=>run(a,"approve","admin")).toThrow()});
+ it("records verified partial payments once and refuses agent or wrong-provider claims",()=>{let s=run(start("story"),"approve","owner");const p={provider:"native",currency:"USD",reference:"receipt-1",amount:43500};expect(()=>run(s,"record_payment","agent",p)).toThrow();expect(()=>run(s,"record_payment","verifier",{...p,provider:"pixieset"})).toThrow();s=run(s,"record_payment","verifier",p);expect(s.status).toBe("partially_paid");expect(run(s,"record_payment","verifier",p)).toBe(s);expect(()=>run(s,"record_payment","verifier",p,"another")).toThrow();expect(()=>run(s,"record_payment","verifier",{...p,reference:"receipt-2",amount:145000},"two")).toThrow();s=run(s,"record_payment","verifier",{...p,reference:"receipt-2",amount:101500},"two");expect(s.status).toBe("paid");expect(s.amountPaid).toBe(145000);expect(s.events).toHaveLength(3)});
+ it("maps known organizations and does not guess unknown routes",()=>{expect(paymentRouteForSlug("ec-creative-studios")).toBe("pixieset");expect(paymentRouteForSlug("the-story-room")).toBe("native");expect(paymentRouteForSlug("unknown")).toBe(null)});
+});

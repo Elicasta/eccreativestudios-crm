@@ -3,6 +3,7 @@ import { centsFromAmount, checkoutSchema } from "@/domain/schemas";
 import { getServerEnv } from "@/lib/env";
 import { requireUser } from "@/lib/supabase/auth";
 import { getStripe } from "@/lib/stripe";
+import { paymentRouteForSlug } from "@/features/client-documents/workflow.mjs";
 
 export async function POST(request) {
   try {
@@ -22,6 +23,9 @@ export async function POST(request) {
       .single();
     if (error || !invoice)
       return jsonError("Invoice not found.", 404, "not_found");
+    const {data:organization,error:organizationError}=await supabase.from("organizations").select("slug").eq("id",input.organizationId).is("deleted_at",null).single();
+    if(organizationError||!organization)return jsonError("Organization not found.",404,"not_found");
+    if(paymentRouteForSlug(organization.slug)==="pixieset")return jsonError("EC Creative Studios payments are handled by Pixieset. Contact the studio for your verified payment link.",409,"pixieset_payment_required");
     if (
       !["open", "partially_paid", "past_due"].includes(invoice.status) ||
       Number(invoice.balance_due) <= 0

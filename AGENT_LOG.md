@@ -138,3 +138,10 @@ Merged `origin/feat/frost-workspace-foundation` into `cursor/demo-ux-pass-eb7e` 
 - Recovered the warm editorial styling and package/optional-extra selection patterns from ECCS prototype ClientApp/AdminApp and the ECCS-OS proposal design. Added an isolated `/demo/client-documents` route, guarded to Vercel Preview or local development, with two independent brand experiences.
 - Quote choices, integer-cent totals, illustrative 30% deposit and immutable acceptance snapshots are synthetic and in-memory only. Invoice displays pending Pixieset handoff, never a fake paid state. No DB writes, client data, checkout or provider execution. Sample prices and deposit are not approved catalog terms.
 - Added pricing tests. Production and the existing staging branch are untouched. Next: approve the visual design, then wire real document versions, client access, approval/audit records and a verified Pixieset handoff.
+
+
+## 2026-12-21 — isolated business document workflow
+
+- Added a shared deterministic command engine and a staff workflow panel in the recovered design. EC approves an immutable packet for Pixieset, reviews the transfer, then reconciles verified receipt amounts; Story Room approves its internal invoice with no Pixieset step. The CRM demo admin bar links to the correct business.
+- Source-only guard prevents a new EC Stripe checkout; existing Story Room native checkout remains. No payment provider has been activated. Existing signed webhook path remains for already-issued checkout sessions.
+- Roles, receipts and transfer are simulated in the preview; audit history is in memory. Persisting commands, authoritative roles and document versions in Supabase, Grok execution and actual payment adapter verification remain release gates. No production changes. Seven workflow scenarios passed locally using Node assertions.

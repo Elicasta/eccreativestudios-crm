@@ -1,4 +1,5 @@
 "use client";
+import { paymentRouteForSlug } from "@/features/client-documents/workflow.mjs";
 
 import { useMemo, useState } from "react";
 import {
@@ -145,6 +146,7 @@ export default function ClientPortal({ user, membership, data, error }) {
   const [paying, setPaying] = useState(null);
   const organization = membership.organizations;
   const contact = membership.contacts;
+  const pixiesetPayments = paymentRouteForSlug(organization.slug)==="pixieset";
   const project = data.projects[0] || null;
   const pendingProposals = data.proposals.filter((item) =>
     ["sent", "viewed"].includes(item.status),
@@ -529,7 +531,7 @@ export default function ClientPortal({ user, membership, data, error }) {
               <Heading
                 eyebrow="Documents & payments"
                 title="Your paperwork"
-                body="Review, accept, sign, and pay securely. Payment status changes only after Stripe confirms the transaction."
+                body={pixiesetPayments?"Review, accept and sign. The studio will provide your verified Pixieset payment link.":"Review, accept, sign, and pay securely. Payment status changes only after Stripe confirms the transaction."}
               />
               <div className="grid lg:grid-cols-2 gap-4">
                 {data.proposals.map((proposal) => (
@@ -663,7 +665,7 @@ export default function ClientPortal({ user, membership, data, error }) {
                     {Number(invoice.balance_due) > 0 &&
                     ["open", "partially_paid", "past_due"].includes(
                       invoice.status,
-                    ) ? (
+                    ) ? pixiesetPayments ? <p className="mt-5 text-sm">Contact the studio for your verified Pixieset payment link.</p> : (
                       <button
                         disabled={paying === invoice.id}
                         onClick={() => pay(invoice)}
