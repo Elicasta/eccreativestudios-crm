@@ -1,4 +1,5 @@
 "use server";
+import {isDocumentStaging} from "@/lib/document-staging";
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -252,6 +253,11 @@ export async function sendInvoice(formData) {
   const contactId = String(formData.get("contactId") || "");
   const invoiceId = String(formData.get("invoiceId") || "");
   const { supabase } = await requireUser();
+  if(isDocumentStaging()){
+    const {data:target}=await supabase.from("invoices").select("organization_id").eq("id",invoiceId).eq("contact_id",contactId).is("deleted_at",null).maybeSingle();
+    if(!target)fail(contactId,"Invoice not found.");
+    redirect("/documents?workspace="+target.organization_id);
+  }
   const { data: invoice, error } = await supabase.rpc("staff_send_invoice", {
     target_invoice_id: invoiceId,
   });

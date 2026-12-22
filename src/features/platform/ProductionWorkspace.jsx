@@ -272,6 +272,7 @@ function LeadModal({ organization, sources, onClose }) {
 
 export default function ProductionWorkspace({
   organization,
+  documentWorkflowEnabled=false,
   memberships,
   role,
   user,
@@ -945,6 +946,7 @@ export default function ProductionWorkspace({
           {view === "invoices" ? (
             <>
               <SectionHeader eyebrow="Financials" title="Invoices" />
+              {documentWorkflowEnabled&&["owner","admin"].includes(role)&&<a href={workspaceHref("/documents",organization.id)} className="inline-block rounded-xl bg-[#2f4635] text-white px-4 py-3 text-sm font-semibold mb-4">Quote & invoice workflow</a>}
               <div
                 className="rounded-2xl overflow-hidden"
                 style={{

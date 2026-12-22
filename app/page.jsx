@@ -1,4 +1,5 @@
 import Link from "next/link";
+import {isDocumentStaging} from "@/lib/document-staging";
 import { redirect } from "next/navigation";
 
 import ProductionWorkspace from "@/features/platform/ProductionWorkspace";
@@ -210,6 +211,7 @@ export default async function Page({ searchParams }) {
   return (
     <ProductionWorkspace
       key={orgId}
+      documentWorkflowEnabled={isDocumentStaging()}
       memberships={workspaces}
       organization={organization}
       role={membership.role}

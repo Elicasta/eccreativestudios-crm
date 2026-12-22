@@ -139,7 +139,7 @@ function DocumentCard({ title, subtitle, status, amount, children }) {
   );
 }
 
-export default function ClientPortal({ user, membership, data, error }) {
+export default function ClientPortal({ user, membership, data, error, documentWorkflowEnabled=false }) {
   const [view, setView] = useState("home");
   const [menu, setMenu] = useState(false);
   const [signing, setSigning] = useState(null);
@@ -566,7 +566,7 @@ export default function ClientPortal({ user, membership, data, error }) {
                           </div>
                         ))}
                     </div>
-                    {["sent", "viewed"].includes(proposal.status) ? (
+                    {documentWorkflowEnabled&&pixiesetPayments&&["sent","viewed","accepted"].includes(proposal.status)?<a href={"/portal/documents/quote/"+proposal.id} className="block mt-5 rounded-full py-3 text-center text-sm font-semibold text-white" style={{background:C.ink}}>Open proposal</a>:["sent", "viewed"].includes(proposal.status) ? (
                       <form action={acceptProposal} className="mt-5">
                         <input
                           type="hidden"
@@ -662,6 +662,7 @@ export default function ClientPortal({ user, membership, data, error }) {
                           </div>
                         ))}
                     </div>
+                    {documentWorkflowEnabled&&pixiesetPayments&&["open","partially_paid","paid","past_due"].includes(invoice.status)&&<a href={"/portal/documents/invoice/"+invoice.id} className="block mt-5 rounded-full border py-3 text-center text-sm font-semibold">View invoice</a>}
                     {Number(invoice.balance_due) > 0 &&
                     ["open", "partially_paid", "past_due"].includes(
                       invoice.status,

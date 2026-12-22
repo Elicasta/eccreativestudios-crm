@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import {isDocumentStaging} from "@/lib/document-staging";
 
 import ClientPortal from "@/features/platform/ClientPortal";
 import { getServerEnv } from "@/lib/env";
@@ -187,6 +188,7 @@ export default async function PortalPage({ searchParams }) {
     <ClientPortal
       user={{ email: user.email }}
       membership={membership}
+      documentWorkflowEnabled={isDocumentStaging()}
       error={params?.error || null}
       data={{
         projects: projects.data || [],
