@@ -176,3 +176,5 @@ Merged `origin/feat/frost-workspace-foundation` into `cursor/demo-ux-pass-eb7e` 
 
 - Staging-only composer reads the workspace catalog, supports reusable packages/add-ons and custom lines, exactly one default package, selected optional extras, explicit deposit percentage and idempotent creation. Client can save or accept one package; Story Room accepts internally. Quote-selected deposit is enforced when generating the invoice. Builder acceptance does not enqueue live automations.
 - SQL rollback checks passed for Story Room and EC client ownership/selection and actual invoice creation from accepted terms; pricing smoke passed. No production changes. Authenticated hosted browser QA remains pending.
+
+- Applied and verified both migrations only in dedicated ec-studio-os staging; tracked migration versions 20261222031810 and 20261222031816. Both new database suites passed after application. No synthetic rows retained from SQL tests.
