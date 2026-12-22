@@ -88,7 +88,7 @@ returns boolean language sql stable security definer set search_path='' as $$
     and w.external_reference is not null
     and w.state in ('transfer_review','open')
     and w.pixieset_cancelled_at is null
-    and w.pixieset_balance_verified_at is null
+    and (w.pixieset_balance_verified_at is null or coalesce(w.pixieset_balance_cents, 1) > 0)
  );
 $$;
 
@@ -121,7 +121,7 @@ begin
   raise exception 'A Zelle payment is already awaiting verification';
  end if;
  if studio_document_private.pixieset_blocks_collection(i.id) then
-  raise exception 'An active Pixieset invoice must be verified or cancelled before another collection channel can start';
+  raise exception 'An active Pixieset invoice must have a verified zero balance or be cancelled before another collection channel can start';
  end if;
  select * into w from public.studio_invoice_workflows where invoice_id=i.id;
  if found and w.state<>'open' then raise exception 'Invoice is not open for payment'; end if;

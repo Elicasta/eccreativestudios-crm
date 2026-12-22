@@ -362,8 +362,8 @@ export async function authorizeSyntheticPortal(formData) {
   const organizationId = String(formData.get("organizationId") || "");
   const email = String(formData.get("email") || "").trim().toLowerCase();
   const password = String(formData.get("password") || "");
-  if (!/@(?:example\.com|example\.invalid)$/i.test(email) || password.length < 12)
-    fail(contactId, "Use a synthetic example.invalid email and a password of at least 12 characters.");
+  if (!/@(?:example\.com|example\.invalid|example\.test)$/i.test(email) || password.length < 12)
+    fail(contactId, "Use a synthetic example.test, example.com or example.invalid email and a password of at least 12 characters.");
   await requireOrganizationMembership(organizationId, ["owner", "admin"]);
   const admin = createSupabaseAdminClient();
   const { data: contact } = await admin.from("contacts").select("id,email,first_name,last_name,organization_id").eq("id", contactId).eq("organization_id", organizationId).maybeSingle();

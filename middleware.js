@@ -32,7 +32,8 @@ export async function middleware(request) {
     const path = request.nextUrl.pathname;
     const stripePath = path.startsWith("/api/stripe/") || path.startsWith("/payments");
     if(request.method==="OPTIONS"&&!path.startsWith("/api")&&!path.startsWith("/payments")&&!path.startsWith("/inquiry"))return new NextResponse(null,{status:204,headers:{Allow:"GET, HEAD, POST, OPTIONS"}});
-    if (!stripePath && (path.startsWith("/api/") || path === "/api" || path.startsWith("/inquiry"))) {
+    const syntheticFilePath = request.method === "POST" && ["/api/portal/files/upload-url", "/api/portal/files/complete"].includes(path);
+    if (!stripePath && !syntheticFilePath && (path.startsWith("/api/") || path === "/api" || path.startsWith("/inquiry"))) {
       return new NextResponse("Provider operations are disabled in EC Studio OS staging", { status: 503 });
     }
   }

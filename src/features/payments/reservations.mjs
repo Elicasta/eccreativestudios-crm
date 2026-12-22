@@ -17,7 +17,8 @@ export function competingReservationBlocked(active, channel, purpose) {
 export function pixiesetBlocksCompetingCollection(workflow) {
   if (!workflow || workflow.route !== "pixieset" || !workflow.external_reference) return false;
   if (!["transfer_review", "open"].includes(workflow.state)) return false;
-  if (workflow.pixieset_cancelled_at || workflow.pixieset_balance_verified_at) return false;
+  if (workflow.pixieset_cancelled_at) return false;
+  if (workflow.pixieset_balance_verified_at && workflow.pixieset_balance_cents != null && Number(workflow.pixieset_balance_cents) === 0) return false;
   return true;
 }
 

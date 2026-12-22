@@ -299,3 +299,8 @@ Follow-up against `feat/ec-studio-os-backend` at `5aff2a05f`. No production merg
 3. Point a Stripe test webhook at `/api/stripe/webhooks`, including `checkout.session.expired`, refund and dispute events.
 4. Create the synthetic portal Auth users from the contact page after the migration is applied. Do not enable invitation email.
 5. Authenticated browser QA still needs owner and synthetic client logins.
+
+
+## 2026-12-22 staging preflight
+- The reservation and unified-payment rollback suites passed against the actual isolated Supabase project. Tightened positive Pixieset-balance blocking and aligned portal controls, added regression coverage; allowed exactly two authenticated staging-only upload routes through middleware; added reserved example.test fixture emails to synthetic portal authorization.
+- Stripe sandbox credentials remain absent; live payment providers remain disabled. No production changes.

@@ -44,6 +44,11 @@ end;$$;
 
 select set_config('request.jwt.claim.sub',current_setting('test.owner'),true);
 select public.studio_verify_pixieset_collection(current_setting('test.e')::uuid,10000,false);
+select set_config('request.jwt.claim.sub',current_setting('test.client_ec'),true);
+do $$
+begin
+ begin perform public.studio_reserve_invoice_payment(current_setting('test.e')::uuid,'stripe','full'); raise exception 'verified positive Pixieset balance allowed competing checkout'; exception when others then if sqlerrm='verified positive Pixieset balance allowed competing checkout' then raise; end if; end;
+end;$$;
 
 select set_config('request.jwt.claim.sub',current_setting('test.client_sr'),true);
 do $$

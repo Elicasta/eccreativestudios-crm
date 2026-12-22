@@ -23,7 +23,7 @@ describe("payment reservations and accounting", () => {
     expect(competingReservationBlocked(active, "zelle", "deposit")).toBe(true);
   });
 
-  it("blocks Stripe and Zelle while an unverified Pixieset invoice is active", () => {
+  it("blocks Stripe and Zelle while an unverified or positive-balance Pixieset invoice is active", () => {
     expect(
       pixiesetBlocksCompetingCollection({
         route: "pixieset",
@@ -37,8 +37,10 @@ describe("payment reservations and accounting", () => {
         state: "open",
         external_reference: "DEMO-PX-1",
         pixieset_balance_verified_at: "2026-12-22T00:00:00Z",
+        pixieset_balance_cents: 10000,
       }),
-    ).toBe(false);
+    ).toBe(true);
+    expect(pixiesetBlocksCompetingCollection({ route: "pixieset", state: "open", external_reference: "DEMO-PX-1", pixieset_balance_verified_at: "2026-12-22T00:00:00Z", pixieset_balance_cents: 0 })).toBe(false);
   });
 
   it("applies each refund id once, including pending-to-succeeded", () => {
