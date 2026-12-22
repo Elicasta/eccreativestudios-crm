@@ -117,3 +117,11 @@ Merged `origin/feat/frost-workspace-foundation` into `cursor/demo-ux-pass-eb7e` 
 5. **Server push.** When Supabase auth exists, send `/api/push/subscribe` only from the production workspace, with `organizationId` in the body. The demo guard should stay.
 6. **Calendar beyond 30 days.** Weddings dated `studioDate(60)` show in the list, not in the month grid. A month pager can extend the window.
 7. **Template archive dates.** Seed “created” labels are still fixed historical dates. Move them onto `studioDate` if the Templates page should always look current.
+
+## EC Studio OS backend staging (2026-12-21)
+
+- Created a separate EC Studio OS Supabase project and applied the six existing CRM migrations plus RPC grants hardening. No original database or production deployment was changed.
+- Verified 48/48 public tables have RLS enabled, private CRM storage is not public, and anonymous access to SECURITY DEFINER functions is denied. Server-side public intake is reserved for the rate-limited API service role.
+- Initialized EC Creative Studios and The Story Room with their separate default lifecycle pipelines and lead sources. No real clients imported. Owner membership must be bound to the verified owner account after Auth user creation; All Businesses requires owner membership in both.
+- Branch `feat/ec-studio-os-backend` is based on merged main (`35dd73dc`). Live staging requires Vercel Preview, `EC_STUDIO_OS_STAGING=true`, and the exact isolated database URL. All other previews retain the synthetic read-only guard. Staging provider routes are disabled; server key, Stripe, email, webhook and scheduler integrations remain pending. Do not reuse production credentials.
+- The CRM prototype and booking gates are unchanged. The staging backend is not a migration of localStorage demo records and is not production-ready. Auth provisioning, RLS role-matrix testing, portal interaction tests and production readiness remain outstanding.
