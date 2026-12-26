@@ -43,6 +43,7 @@ Every business table has `organization_id`, including normalized child tables. T
 - Forms and communication: `forms`, `form_fields`, `form_submissions`, `messages`, `email_templates`, `email_events`.
 - Workflow: `automations`, `automation_steps`, `automation_runs`.
 - Platform: `files`, `notifications`, `push_subscriptions`, `activity_logs`, `custom_fields`, `custom_field_values`, `idempotency_keys`, `api_rate_limits`.
+- Session prep: `session_prep_states`, `session_prep_inspo`, `photoshoot_briefs`, `photoshoot_brief_sections`, `portfolio_items`, `concierge_messages`, `ai_jobs`, `ai_worker_credentials`, `ai_worker_heartbeats`.
 
 ## Reliability decisions
 

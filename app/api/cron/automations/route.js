@@ -1,6 +1,7 @@
 import { jsonError, jsonOk, noStoreHeaders, routeError } from "@/lib/api";
 import { getServerEnv } from "@/lib/env";
 import { getResend } from "@/lib/resend";
+import { publishEmailContent, unlockEmailContent } from "@/lib/session-prep";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 function replaceFields(value, contact) {
@@ -162,6 +163,189 @@ async function executeRun(supabase, run) {
   return nextStep ? "advanced" : "completed";
 }
 
+async function sendBrandedEmail(supabase, { organizationId, contact, subject, text, html, idempotencyKey }) {
+  const env = getServerEnv();
+  if (!env.RESEND_API_KEY || !env.RESEND_FROM_EMAIL || !contact?.email) return false;
+  const { data: existing } = await supabase
+    .from("messages")
+    .select("id")
+    .eq("organization_id", organizationId)
+    .eq("idempotency_key", idempotencyKey)
+    .maybeSingle();
+  if (existing) return true;
+  const { data: message, error } = await supabase
+    .from("messages")
+    .insert({
+      organization_id: organizationId,
+      contact_id: contact.id,
+      direction: "outbound",
+      channel: "email",
+      status: "queued",
+      subject,
+      body_text: text,
+      body_html: html,
+      from_address: env.RESEND_FROM_EMAIL,
+      to_addresses: [contact.email],
+      idempotency_key: idempotencyKey,
+    })
+    .select("id")
+    .single();
+  if (error) throw error;
+  const result = await getResend().emails.send({
+    from: env.RESEND_FROM_EMAIL,
+    to: [contact.email],
+    subject,
+    text,
+    html,
+  });
+  if (result.error) throw new Error(result.error.message);
+  await supabase
+    .from("messages")
+    .update({
+      status: "sent",
+      sent_at: new Date().toISOString(),
+      provider_message_id: result.data.id,
+    })
+    .eq("id", message.id);
+  return true;
+}
+
+async function sendSessionPrepEmails(supabase) {
+  const env = getServerEnv();
+  const portalUrl = env.NEXT_PUBLIC_PORTAL_URL || env.NEXT_PUBLIC_APP_URL || "";
+  let sent = 0;
+  const { data: unlocked } = await supabase
+    .from("session_prep_states")
+    .select("id, organization_id, contact_id, project_id")
+    .not("unlocked_at", "is", null)
+    .is("unlock_email_sent_at", null)
+    .limit(20);
+  for (const state of unlocked || []) {
+    const [{ data: contact }, { data: organization }] = await Promise.all([
+      supabase.from("contacts").select("id, first_name, email").eq("id", state.contact_id).single(),
+      supabase.from("organizations").select("name").eq("id", state.organization_id).single(),
+    ]);
+    const content = unlockEmailContent({
+      firstName: contact?.first_name,
+      portalUrl: `${portalUrl}/portal/session-prep`,
+      organizationName: organization?.name || "EC Creative Studios",
+    });
+    try {
+      const ok = await sendBrandedEmail(supabase, {
+        organizationId: state.organization_id,
+        contact,
+        ...content,
+        idempotencyKey: `session-prep-unlock:${state.project_id}`,
+      });
+      if (ok) {
+        await supabase
+          .from("session_prep_states")
+          .update({ unlock_email_sent_at: new Date().toISOString() })
+          .eq("id", state.id);
+        sent += 1;
+      }
+    } catch {
+      // Leave unsent so the next cron pass can retry.
+    }
+  }
+  const { data: published } = await supabase
+    .from("photoshoot_briefs")
+    .select("id, organization_id, contact_id, project_id")
+    .eq("status", "published")
+    .is("publish_email_sent_at", null)
+    .limit(20);
+  for (const brief of published || []) {
+    const [{ data: contact }, { data: organization }] = await Promise.all([
+      supabase.from("contacts").select("id, first_name, email").eq("id", brief.contact_id).single(),
+      supabase.from("organizations").select("name").eq("id", brief.organization_id).single(),
+    ]);
+    const content = publishEmailContent({
+      firstName: contact?.first_name,
+      portalUrl: `${portalUrl}/portal/briefs/${brief.id}`,
+      organizationName: organization?.name || "EC Creative Studios",
+    });
+    try {
+      const ok = await sendBrandedEmail(supabase, {
+        organizationId: brief.organization_id,
+        contact,
+        ...content,
+        idempotencyKey: `session-prep-publish:${brief.id}`,
+      });
+      if (ok) {
+        await supabase
+          .from("photoshoot_briefs")
+          .update({ publish_email_sent_at: new Date().toISOString() })
+          .eq("id", brief.id);
+        sent += 1;
+      }
+    } catch {
+      // Retry on the next cron pass.
+    }
+  }
+  return sent;
+}
+
+async function sendMorningAiSummary(supabase) {
+  const { morningSummaryDue } = await import("@/domain/ai-schedule");
+  if (!morningSummaryDue(new Date())) return 0;
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+  const { data: orgs } = await supabase.from("organizations").select("id, name, sender_email").is("deleted_at", null);
+  let sent = 0;
+  for (const org of orgs || []) {
+    const { data: existing } = await supabase
+      .from("ai_morning_summaries")
+      .select("organization_id")
+      .eq("organization_id", org.id)
+      .eq("summary_date", today)
+      .maybeSingle();
+    if (existing) continue;
+    const [{ count: ready }, { count: failed }, { count: queued }, { data: members }] = await Promise.all([
+      supabase.from("photoshoot_briefs").select("id", { count: "exact", head: true }).eq("organization_id", org.id).eq("status", "in_review"),
+      supabase.from("ai_jobs").select("id", { count: "exact", head: true }).eq("organization_id", org.id).eq("status", "failed"),
+      supabase.from("ai_jobs").select("id", { count: "exact", head: true }).eq("organization_id", org.id).in("status", ["pending", "retry"]),
+      supabase.from("organization_members").select("user_id").eq("organization_id", org.id).eq("status", "active").in("role", ["owner", "admin"]),
+    ]);
+    const payload = { ready: ready || 0, failed: failed || 0, queued: queued || 0 };
+    if (members?.length) {
+      await supabase.from("notifications").insert(
+        members.map((member) => ({
+          organization_id: org.id,
+          user_id: member.user_id,
+          type: "ai_morning_summary",
+          title: "Overnight AI summary",
+          body: `${payload.ready} briefs ready for review, ${payload.failed} failures, ${payload.queued} still queued.`,
+          action_url: "/settings",
+        })),
+      );
+    }
+    const env = getServerEnv();
+    if (env.RESEND_API_KEY && env.RESEND_FROM_EMAIL && org.sender_email) {
+      try {
+        await getResend().emails.send({
+          from: env.RESEND_FROM_EMAIL,
+          to: [org.sender_email],
+          subject: "Overnight AI summary",
+          text: `${payload.ready} briefs ready for review. ${payload.failed} failures. ${payload.queued} jobs still queued.`,
+        });
+      } catch {
+        // Notification is the durable record if email is unavailable.
+      }
+    }
+    await supabase.from("ai_morning_summaries").insert({
+      organization_id: org.id,
+      summary_date: today,
+      payload,
+    });
+    sent += 1;
+  }
+  return sent;
+}
+
 export async function POST(request) {
   try {
     const env = getServerEnv();
@@ -198,8 +382,10 @@ export async function POST(request) {
         results.push({ id: run.id, status: retry ? "retry" : "failed" });
       }
     }
+    const emails = await sendSessionPrepEmails(supabase);
+    const morning = await sendMorningAiSummary(supabase);
     return jsonOk(
-      { claimed: runs?.length || 0, results },
+      { claimed: runs?.length || 0, results, emails, morning },
       200,
       noStoreHeaders(),
     );

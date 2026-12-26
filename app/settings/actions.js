@@ -50,7 +50,7 @@ export async function inviteTeamMember(formData) {
     .trim()
     .toLowerCase();
   const role = String(formData.get("role") || "staff");
-  if (!email || !["admin", "manager", "staff"].includes(role))
+  if (!email || !["admin", "manager", "staff", "brief_reviewer"].includes(role))
     fail("Team invitation is invalid.", organizationId);
   const { user } = await requireOrganizationMembership(organizationId, [
     "owner",
@@ -182,6 +182,64 @@ export async function createAutomation(formData) {
     task_title: taskTitle,
     delay_minutes: delay,
   });
+  if (error) fail(error.message, organizationId);
+  refresh();
+}
+
+export async function rotateAiWorkerToken(formData) {
+  const organizationId = String(formData.get("organizationId") || "");
+  const { user } = await requireOrganizationMembership(organizationId, ["owner", "admin"]);
+  const { mintWorkerToken } = await import("@/lib/ai/worker-auth");
+  const minted = mintWorkerToken();
+  const admin = createSupabaseAdminClient();
+  await admin
+    .from("ai_worker_credentials")
+    .update({ revoked_at: new Date().toISOString(), rotated_at: new Date().toISOString() })
+    .eq("organization_id", organizationId)
+    .is("revoked_at", null);
+  const { error } = await admin.from("ai_worker_credentials").insert({
+    organization_id: organizationId,
+    token_hash: minted.tokenHash,
+    token_prefix: minted.tokenPrefix,
+    created_by: user.id,
+  });
+  if (error) fail(error.message, organizationId);
+  refresh();
+  redirect(`/settings?workspace=${encodeURIComponent(organizationId)}&workerToken=${encodeURIComponent(minted.token)}`);
+}
+
+export async function updateSessionPrepSettings(formData) {
+  const organizationId = String(formData.get("organizationId") || "");
+  const { supabase } = await requireOrganizationMembership(organizationId, ["owner", "admin", "manager"]);
+  const { data: organization } = await supabase.from("organizations").select("settings").eq("id", organizationId).single();
+  const settings = {
+    ...(organization?.settings || {}),
+    sessionPrep: {
+      thankYou: String(formData.get("thankYou") || "").slice(0, 2000),
+      thankYouSignature: String(formData.get("thankYouSignature") || "Emma + Eli").slice(0, 80),
+      conciergeFaq: String(formData.get("conciergeFaq") || "").slice(0, 4000),
+      conciergePolicies: String(formData.get("conciergePolicies") || "").slice(0, 4000),
+      twoStepApproval: formData.get("twoStepApproval") === "on",
+    },
+    ai: {
+      provider: "local",
+      cloudFallbackEnabled: formData.get("cloudFallbackEnabled") === "on",
+      textModel: String(formData.get("textModel") || "qwen3:8b").slice(0, 80),
+      visionModel: String(formData.get("visionModel") || "qwen2.5vl:7b").slice(0, 80),
+      embeddingModel: String(formData.get("embeddingModel") || "nomic-embed-text").slice(0, 80),
+      conceptImagesEnabled: formData.get("conceptImagesEnabled") === "on",
+      heartbeatTimeoutMinutes: Number(formData.get("heartbeatTimeoutMinutes") || 5),
+      nightWindowStart: String(formData.get("nightWindowStart") || "23:00"),
+      nightWindowEnd: String(formData.get("nightWindowEnd") || "07:00"),
+      nightTimezone: "America/New_York",
+      dayTextModel: String(formData.get("dayTextModel") || "qwen3:8b").slice(0, 80),
+      dayVisionModel: String(formData.get("dayVisionModel") || "qwen2.5vl:7b").slice(0, 80),
+      nightTextModel: String(formData.get("nightTextModel") || "qwen3:8b").slice(0, 80),
+      nightVisionModel: String(formData.get("nightVisionModel") || "qwen2.5vl:7b").slice(0, 80),
+      maxImagesPerBrief: Number(formData.get("maxImagesPerBrief") || 6),
+    },
+  };
+  const { error } = await supabase.from("organizations").update({ settings }).eq("id", organizationId);
   if (error) fail(error.message, organizationId);
   refresh();
 }

@@ -43,6 +43,7 @@ const C = {
 };
 const NAV = [
   ["home", "Home", Home],
+  ["prep", "Session prep", Sparkles],
   ["documents", "Documents", FileCheck2],
   ["forms", "Forms", FileText],
   ["messages", "Messages", MessageCircle],
@@ -396,6 +397,23 @@ export default function ClientPortal({ user, membership, data, error, documentWo
               {error}
             </div>
           ) : null}
+          {view === "prep" ? (
+            <section className="rounded-3xl bg-white p-8" style={{ border: `1px solid ${C.line}` }}>
+              <p className="text-xs uppercase tracking-[0.24em]" style={{ color: C.muted }}>Session prep</p>
+              <h1 className="mt-3 text-3xl font-semibold">Let's plan your session</h1>
+              <p className="mt-4 leading-7" style={{ color: C.muted }}>
+                Share inspiration, chat with EC Concierge, and receive a curated photoshoot brief after the studio reviews it.
+              </p>
+              <a
+                href="/portal/session-prep"
+                className="mt-6 inline-flex rounded-full px-5 py-3 text-sm font-semibold text-white"
+                style={{ background: C.ink }}
+              >
+                Open session prep
+              </a>
+            </section>
+          ) : null}
+
           {view === "home" ? (
             <>
               <div

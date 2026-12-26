@@ -1,6 +1,7 @@
 export const STAFF_ROLES = ["owner", "admin", "manager", "staff"];
+export const REVIEW_ROLES = [...STAFF_ROLES, "brief_reviewer"];
 export function allowedWorkspaces(memberships = []) {
-  return memberships.filter(m => m.organizations?.id && STAFF_ROLES.includes(m.role));
+  return memberships.filter(m => m.organizations?.id && REVIEW_ROLES.includes(m.role));
 }
 export function resolveWorkspace(memberships, requested) {
   const permitted = allowedWorkspaces(memberships);

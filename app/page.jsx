@@ -71,6 +71,7 @@ export default async function Page({ searchParams }) {
   if (selection.kind === "denied") redirect("/?error=Workspace+access+denied");
   if (selection.kind === "all") return <main className="min-h-screen bg-[#F7F2E8] p-6 text-[#1F2A24]"><div className="mx-auto max-w-4xl"><p className="text-xs tracking-widest">FROST</p><h1 className="my-4 text-3xl font-semibold">All Businesses</h1><div className="max-w-sm"><WorkspacePicker memberships={workspaces} selected="all" /></div><div className="mt-6 grid gap-4 sm:grid-cols-2">{workspaces.map(m => <Link key={m.organization_id} href={workspaceHref("/",m.organization_id)} className="rounded-2xl border bg-white p-6"><h2 className="text-xl font-semibold">{m.organizations.name}</h2><p className="mt-2 text-sm">Open workspace →</p></Link>)}</div></div></main>;
   const membership = selection.membership;
+  if (membership?.role === "brief_reviewer") redirect("/reviews");
   if (!membership?.organizations) {
     const { data: portalMembership } = await supabase
       .from("client_portal_memberships")
