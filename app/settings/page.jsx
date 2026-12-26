@@ -22,9 +22,12 @@ import {
   createQuestionnaire,
   createService,
   inviteTeamMember,
+  rotateAiWorkerToken,
   toggleAutomation,
   updateBusiness,
+  updateSessionPrepSettings,
 } from "./actions";
+import { localAiStatus, publicAiSettings } from "@/domain/session-prep";
 
 export const dynamic = "force-dynamic";
 const C = {
@@ -72,7 +75,7 @@ export default async function SettingsPage({ searchParams }) {
   const { data: memberships, error: membershipError } = await supabase
     .from("organization_members")
     .select(
-      "organization_id,role,organizations(id,name,slug,timezone,currency,sender_name,sender_email)",
+      "organization_id,role,organizations(id,name,slug,timezone,currency,sender_name,sender_email,settings)",
     )
     .eq("user_id", user.id)
     .eq("status", "active")
@@ -81,9 +84,10 @@ export default async function SettingsPage({ searchParams }) {
   const selected = resolveWorkspace(memberships || [],query?.workspace);
   if (selected.kind !== "single") notFound();
   const membership = selected.membership;
+  if (membership.role === "brief_reviewer") notFound();
   const org = membership.organizations;
   const orgId = org.id;
-  const [members, services, templates, forms, automations] = await Promise.all([
+  const [members, services, templates, forms, automations, heartbeat, queue, credentials, portfolio] = await Promise.all([
     supabase
       .from("organization_members")
       .select(
@@ -111,7 +115,13 @@ export default async function SettingsPage({ searchParams }) {
       .select("id,name,trigger_type,enabled,test_mode,updated_at")
       .eq("organization_id", orgId)
       .order("name"),
+    supabase.from("ai_worker_heartbeats").select("*").eq("organization_id", orgId).maybeSingle(),
+    supabase.from("ai_jobs").select("id", { count: "exact", head: true }).eq("organization_id", orgId).in("status", ["pending", "retry", "running"]),
+    supabase.from("ai_worker_credentials").select("id,token_prefix,created_at,last_used_at,revoked_at").eq("organization_id", orgId).is("revoked_at", null).maybeSingle(),
+    supabase.from("portfolio_items").select("id,title,session_type,is_active").eq("organization_id", orgId).order("created_at", { ascending: false }),
   ]);
+  const aiSettings = publicAiSettings(membership.organizations?.settings || {});
+  const aiStatus = localAiStatus(heartbeat.data, aiSettings.heartbeatTimeoutMinutes);
   const env = getServerEnv();
   return (
     <main
@@ -141,6 +151,11 @@ export default async function SettingsPage({ searchParams }) {
             automation.
           </p>
         </header>
+        {query?.workerToken ? (
+          <div className="mt-6 rounded-xl bg-amber-50 p-4 text-sm text-amber-950">
+            Copy this EC AI Server token now. It will not be shown again: <code>{query.workerToken}</code>
+          </div>
+        ) : null}
         {query?.error ? (
           <div
             role="alert"
@@ -278,6 +293,7 @@ export default async function SettingsPage({ searchParams }) {
                 />
                 <select name="role" className="settings-field !mt-0">
                   <option value="staff">Staff</option>
+                  <option value="brief_reviewer">Brief Reviewer</option>
                   <option value="manager">Manager</option>
                   <option value="admin">Admin</option>
                 </select>
@@ -423,6 +439,50 @@ export default async function SettingsPage({ searchParams }) {
                 Publish questionnaire
               </button>
             </form>
+          </Panel>
+          <Panel title="Session prep and local AI" icon={Bot}>
+            <p className="text-sm" style={{ color: C.muted }}>
+              Local AI: {aiStatus} · queue {queue.count || 0}
+              {credentials.data?.token_prefix ? ` · token ${credentials.data.token_prefix}…` : " · no worker token yet"}
+            </p>
+            <form action={updateSessionPrepSettings} className="mt-4 grid gap-3">
+              <input type="hidden" name="organizationId" value={orgId} />
+              <label className="text-xs">Thank-you note<textarea name="thankYou" rows={3} defaultValue={aiSettings.thankYou} className="settings-field" /></label>
+              <label className="text-xs">Signature<input name="thankYouSignature" defaultValue={aiSettings.thankYouSignature} className="settings-field" /></label>
+              <label className="text-xs">Concierge FAQ<textarea name="conciergeFaq" rows={3} defaultValue={aiSettings.conciergeFaq} className="settings-field" /></label>
+              <label className="text-xs">Concierge policies<textarea name="conciergePolicies" rows={3} defaultValue={aiSettings.conciergePolicies} className="settings-field" /></label>
+              <label className="text-xs">Text model<input name="textModel" defaultValue={aiSettings.textModel} className="settings-field" /></label>
+              <label className="text-xs">Vision model<input name="visionModel" defaultValue={aiSettings.visionModel} className="settings-field" /></label>
+              <label className="text-xs">Embedding model<input name="embeddingModel" defaultValue={aiSettings.embeddingModel} className="settings-field" /></label>
+              <label className="text-xs">Heartbeat timeout (minutes)<input name="heartbeatTimeoutMinutes" type="number" min="1" defaultValue={aiSettings.heartbeatTimeoutMinutes} className="settings-field" /></label>
+              <label className="text-xs">Night window start<input name="nightWindowStart" defaultValue={aiSettings.nightWindowStart} className="settings-field" /></label>
+              <label className="text-xs">Night window end<input name="nightWindowEnd" defaultValue={aiSettings.nightWindowEnd} className="settings-field" /></label>
+              <label className="text-xs">Day text model<input name="dayTextModel" defaultValue={aiSettings.dayTextModel} className="settings-field" /></label>
+              <label className="text-xs">Day vision model<input name="dayVisionModel" defaultValue={aiSettings.dayVisionModel} className="settings-field" /></label>
+              <label className="text-xs">Night text model<input name="nightTextModel" defaultValue={aiSettings.nightTextModel} className="settings-field" /></label>
+              <label className="text-xs">Night vision model<input name="nightVisionModel" defaultValue={aiSettings.nightVisionModel} className="settings-field" /></label>
+              <label className="text-xs">Max images per brief<input name="maxImagesPerBrief" type="number" min="3" max="12" defaultValue={aiSettings.maxImagesPerBrief} className="settings-field" /></label>
+              <label className="flex items-center gap-2 text-xs"><input type="checkbox" name="conceptImagesEnabled" defaultChecked={aiSettings.conceptImagesEnabled} /> Enable optional concept images</label>
+              <label className="flex items-center gap-2 text-xs"><input type="checkbox" name="cloudFallbackEnabled" defaultChecked={aiSettings.cloudFallbackEnabled} /> Enable cloud fallback only if the local worker is offline</label>
+              <label className="flex items-center gap-2 text-xs"><input type="checkbox" name="twoStepApproval" defaultChecked={Boolean(membership.organizations?.settings?.sessionPrep?.twoStepApproval)} /> Require assistant approval, then owner publish</label>
+              <button className="rounded-full py-2.5 text-sm font-semibold text-white" style={{ background: C.ink }}>Save session prep settings</button>
+            </form>
+            <form action={rotateAiWorkerToken} className="mt-4">
+              <input type="hidden" name="organizationId" value={orgId} />
+              <button className="rounded-full border px-4 py-2 text-sm">Rotate EC AI Server token</button>
+            </form>
+            <div className="mt-5">
+              <p className="text-xs font-semibold">Portfolio library</p>
+              {(portfolio.data || []).length ? (
+                <ul className="mt-2 space-y-1 text-xs">
+                  {(portfolio.data || []).map((item) => (
+                    <li key={item.id}>{item.title} · {item.session_type}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-xs" style={{ color: C.muted }}>Upload tagged portfolio images from a contact file workflow, then they can be embedded by the local worker.</p>
+              )}
+            </div>
           </Panel>
           <section className="lg:col-span-2">
             <Panel title="Automations" icon={Bot}>

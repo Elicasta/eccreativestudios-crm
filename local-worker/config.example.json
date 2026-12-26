@@ -1,0 +1,31 @@
+{
+  "crmUrl": "https://app.yourdomain.com",
+  "workerToken": "paste-the-token-from-crm-settings",
+  "dashboardHost": "127.0.0.1",
+  "dashboardPort": 8787,
+  "ollamaUrl": "http://127.0.0.1:11434",
+  "comfyUrl": "http://127.0.0.1:8188",
+  "nightWindowStart": "23:00",
+  "nightWindowEnd": "07:00",
+  "timezone": "America/New_York",
+  "maxConcurrency": 1,
+  "idleUnloadSeconds": 90,
+  "minFreeVramMb": 2500,
+  "minFreeRamMb": 1800,
+  "enabledJobTypes": [
+    "concierge_reply",
+    "analyze_inspo",
+    "embed",
+    "generate_brief",
+    "regenerate_section"
+  ],
+  "dayTextModel": "qwen3:8b",
+  "dayVisionModel": "qwen2.5vl:7b",
+  "nightTextModel": "qwen3:8b",
+  "nightVisionModel": "qwen2.5vl:7b",
+  "embeddingModel": "nomic-embed-text",
+  "conceptImagesEnabled": false,
+  "imagePipeline": "auto",
+  "maxImagesPerBrief": 6,
+  "mock": false
+}

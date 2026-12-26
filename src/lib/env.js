@@ -17,6 +17,11 @@ const serverEnvSchema = z.object({
   STRIPE_WEBHOOK_SECRET: z.string().min(1).optional(),
   CRON_SECRET: z.string().min(24).optional(),
   ENABLE_DEMO: z.enum(["true", "false"]).optional(),
+  AI_GATEWAY_API_KEY: z.string().min(1).optional(),
+  AI_GATEWAY_MODEL: z.string().min(1).optional(),
+  AI_GATEWAY_VISION_MODEL: z.string().min(1).optional(),
+  AI_GATEWAY_EMBEDDING_MODEL: z.string().min(1).optional(),
+  AI_GATEWAY_IMAGE_MODEL: z.string().min(1).optional(),
 });
 
 let cached;
@@ -37,6 +42,11 @@ export function getServerEnv() {
     STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,
     CRON_SECRET: process.env.CRON_SECRET,
     ENABLE_DEMO: process.env.ENABLE_DEMO,
+    AI_GATEWAY_API_KEY: process.env.AI_GATEWAY_API_KEY,
+    AI_GATEWAY_MODEL: process.env.AI_GATEWAY_MODEL,
+    AI_GATEWAY_VISION_MODEL: process.env.AI_GATEWAY_VISION_MODEL,
+    AI_GATEWAY_EMBEDDING_MODEL: process.env.AI_GATEWAY_EMBEDDING_MODEL,
+    AI_GATEWAY_IMAGE_MODEL: process.env.AI_GATEWAY_IMAGE_MODEL,
   });
 
   if (!parsed.success) {

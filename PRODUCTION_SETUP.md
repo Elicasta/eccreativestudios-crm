@@ -48,6 +48,19 @@ The handler verifies the raw body and Svix headers. Do not place a JSON parser o
 
 Do not mark invoices paid from the success return page. The implementation deliberately waits for the verified webhook.
 
+## Session prep and local AI
+
+Apply `20261226190000_session_prep_local_ai.sql` and `20261226193000_ai_overnight_batch.sql` with the other migrations.
+
+The default AI path is the EC AI Server on Eli's Legion Go. It pulls jobs over outbound HTTPS. Do not put the Supabase service-role key on that machine.
+
+1. In CRM Settings, rotate an EC AI Server token and copy it once.
+2. Follow `local-worker/README.md` on the Legion: Node, Ollama models, `config.json`, and the logon scheduled task.
+3. Optional cloud fallback stays off unless an owner enables it and these env vars are set: `AI_GATEWAY_API_KEY`, `AI_GATEWAY_MODEL`, `AI_GATEWAY_VISION_MODEL`, `AI_GATEWAY_EMBEDDING_MODEL`, and optional `AI_GATEWAY_IMAGE_MODEL`.
+4. Daytime jobs are concierge replies and quick inspo tagging. Briefs, regenerations, embeddings, and concept images wait for the night window, default 11:00 PM-7:00 AM America/New_York, unless staff press Run now.
+5. The cron worker sends unlock and publish emails, and a morning summary of briefs ready, failures, and remaining queue.
+6. Invite Emily or a studio assistant from Settings with the Brief Reviewer role. That role can open `/reviews`, edit and publish briefs, and cannot open invoices, payments, settings, or worker tokens. Two-step approval is off by default.
+
 ## Scheduled automations
 
 Call `POST /api/cron/automations` every minute with `Authorization: Bearer $CRON_SECRET`. The worker claims up to 20 jobs, uses row locks, retries with exponential backoff, and permanently fails after five attempts. Currently supported production actions are `send_email` and `create_task`.

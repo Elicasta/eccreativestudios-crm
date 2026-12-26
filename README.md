@@ -17,6 +17,7 @@ A multi-tenant Next.js and Supabase CRM foundation for the full service-business
 - Private signed file uploads and completion verification.
 - Locking/retrying automation worker with email and task actions.
 - Business/team/service/template/questionnaire/automation settings, provider health, and contact export.
+- Client session prep with inspiration upload, EC Concierge, staff-reviewed photoshoot briefs, and a pull-based local AI worker.
 
 The original high-fidelity local prototype is preserved at `/demo` for development reference and returns 404 in production unless explicitly enabled. It must not be used for real client data.
 

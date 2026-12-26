@@ -16,6 +16,8 @@ import {
 } from "lucide-react";
 
 import FileUploader from "@/features/platform/FileUploader";
+import StaffSessionPrep from "@/features/session-prep/StaffSessionPrep";
+import { signedFileUrl } from "@/lib/session-prep";
 import { workspaceHref, STAFF_ROLES } from "@/lib/workspaces";
 import { requireOrganizationMembership, requireUser } from "@/lib/supabase/auth";
 
@@ -226,6 +228,36 @@ export default async function ContactWorkspace({ params, searchParams }) {
   };
   const currentOpportunity = data.opportunities[0];
   const project = data.projects[0];
+  let sessionPrep = { state: null, brief: null, sections: [], inspo: [], heartbeat: null, queueDepth: 0, jobs: [] };
+  if (project) {
+    const [{ data: state }, { data: brief }, { data: heartbeat }, queue] = await Promise.all([
+      supabase.from("session_prep_states").select("*").eq("project_id", project.id).maybeSingle(),
+      supabase.from("photoshoot_briefs").select("id,status").eq("project_id", project.id).maybeSingle(),
+      supabase.from("ai_worker_heartbeats").select("*").eq("organization_id", orgId).maybeSingle(),
+      supabase.from("ai_jobs").select("id", { count: "exact", head: true }).eq("organization_id", orgId).in("status", ["pending", "retry", "running"]),
+    ]);
+    const { data: sections } = brief
+      ? await supabase.from("photoshoot_brief_sections").select("id,section_key,content,position").eq("brief_id", brief.id).order("position")
+      : { data: [] };
+    const { data: inspoRows } = await supabase.from("session_prep_inspo").select("id,file_id").eq("project_id", project.id).order("position");
+    const inspo = [];
+    for (const item of inspoRows || []) inspo.push({ ...item, url: await signedFileUrl(item.file_id, 180) });
+    const { data: jobs } = await supabase
+      .from("ai_jobs")
+      .select("id,job_type,status,lane,run_now,eta_label,quality")
+      .eq("project_id", project.id)
+      .in("status", ["pending", "retry", "running", "failed"])
+      .order("priority");
+    sessionPrep = {
+      state,
+      brief,
+      sections: sections || [],
+      inspo,
+      heartbeat,
+      queueDepth: queue.count || 0,
+      jobs: jobs || [],
+    };
+  }
   const acceptedProposal = data.proposals.find(
     (item) =>
       item.status === "accepted" &&
@@ -805,6 +837,18 @@ export default async function ContactWorkspace({ params, searchParams }) {
                 </button>
               </form>
             </Panel>
+            <StaffSessionPrep
+              contactId={contact.id}
+              organizationId={orgId}
+              project={project}
+              state={sessionPrep.state}
+              brief={sessionPrep.brief}
+              sections={sessionPrep.sections}
+              inspo={sessionPrep.inspo}
+              heartbeat={sessionPrep.heartbeat}
+              queueDepth={sessionPrep.queueDepth}
+              jobs={sessionPrep.jobs}
+            />
             <Panel title="Files" icon={Upload}>
               <FileUploader
                 organizationId={orgId}
